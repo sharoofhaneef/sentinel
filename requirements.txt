@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+httpx
+pywebview
+psutil
+nvidia-ml-py
+faster-whisper
+sounddevice
+numpy

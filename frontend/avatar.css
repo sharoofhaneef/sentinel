@@ -1,0 +1,59 @@
+#avatar {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 4px;
+}
+
+.avatar-face {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #3a3a44, #26262c);
+  border: 1px solid var(--border);
+  animation: avatar-breathe 3.2s ease-in-out infinite;
+}
+
+@keyframes avatar-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.035); }
+}
+
+.avatar-face .eye {
+  position: absolute;
+  top: 28px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: avatar-blink 4.5s ease-in-out infinite;
+}
+.avatar-face .eye.left { left: 20px; }
+.avatar-face .eye.right { right: 20px; }
+
+@keyframes avatar-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+
+.avatar-face .mouth {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  width: 24px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--muted);
+  transform: translateX(-50%) scaleY(0.3);
+  transform-origin: center;
+  transition: background 0.2s ease;
+}
+
+.avatar-face.talking .mouth {
+  background: var(--accent);
+  transition: none;
+}
+
+.avatar-face.talking {
+  animation: none;
+}

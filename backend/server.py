@@ -1,0 +1,67 @@
+import json
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import httpx
+from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from backend import agent_loop, config, context, hardware_monitor, heartbeat, memory_store, memory_worker, reminders, sessions_store, stt, tools, tts
+
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    memory_worker.start()
+    heartbeat.start()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+sessions_store.init_db()
+memory_store.init_db()
+reminders.init_db()
+
+
+class ChatRequest(BaseModel):
+    model: str
+    messages: list[dict]
+    session_id: str | None = None
+
+
+@app.get("/api/models")
+async def list_models():
+    async with httpx.AsyncClient() as client:
+        resp = await client.get(f"{config.cfg()['ollama_url']}/api/tags")
+        resp.raise_for_status()
+        return resp.json()
+
+
+@app.post("/api/chat")
+async def chat(req: ChatRequest):
+    messages, recalled = await context.assemble(req.session_id, req.messages)
+
+    async def events():
+        async for event in agent_loop.run(
+            req.model, messages, options={"num_ctx": config.cfg()["context"]["num_ctx"]}
+        ):
+            yield json.dumps(event) + "\n"
+
+    return StreamingResponse(events(), media_type="application/x-ndjson", headers={"X-Recalled": str(recalled)})
+
+
+app.include_router(config.router)
+app.include_router(memory_store.router)
+app.include_router(tools.router)
+app.include_router(reminders.router)
+app.include_router(heartbeat.router)
+app.include_router(hardware_monitor.router)
+app.include_router(sessions_store.router)
+app.include_router(stt.router)
+app.include_router(tts.router)
+
+# Static frontend must be mounted last - it's a catch-all for "/".
+app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

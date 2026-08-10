@@ -1,0 +1,103 @@
+import json
+import threading
+from pathlib import Path
+
+from fastapi import APIRouter
+
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+CONFIG_PATH = DATA_DIR / "config.json"
+
+DEFAULTS = {
+    "agent_name": "Sentinel",
+    "persona": (
+        "You are {agent_name}, a personal AI assistant running locally on the user's own machine. "
+        "You are warm, direct, and concise. You remember things about the user across "
+        "conversations and use what you know naturally, without announcing that you are "
+        "recalling memories."
+    ),
+    "provider": "ollama",
+    "ollama_url": "http://127.0.0.1:11434",
+    "models": {
+        "chat_default": "qwen2.5-coder:7b",
+        "utility": "qwen2.5-coder:7b",
+        "embedding": "nomic-embed-text",
+    },
+    "memory": {
+        "enabled": True,
+        "recall_top_k": 4,
+        "recall_min_similarity": 0.35,
+        "dedupe_similarity": 0.90,
+        "summary_min_new_messages": 6,
+        "backfill_existing_sessions": True,
+    },
+    "context": {
+        "num_ctx": 4096,
+        "input_budget_tokens": 2800,
+        "min_recent_messages": 4,
+    },
+    "tools": {
+        "enabled": True,
+        "allowed_roots": [str(Path.home())],
+        "confirm_required": ["write_file", "open_path", "run_command"],
+        "max_iterations": 6,
+        "command_timeout_sec": 30,
+        "confirm_timeout_sec": 120,
+    },
+    "heartbeat": {
+        "enabled": True,
+        "tick_seconds": 20,
+        "daily_greeting": True,
+        "reminder_style": "llm",
+    },
+}
+
+router = APIRouter()
+
+_lock = threading.Lock()
+_cached: dict | None = None
+
+
+def _deep_merge(base: dict, override: dict) -> dict:
+    merged = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _deep_merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def _load() -> dict:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    if CONFIG_PATH.exists():
+        user = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        return _deep_merge(DEFAULTS, user)
+    CONFIG_PATH.write_text(json.dumps(DEFAULTS, indent=2), encoding="utf-8")
+    return json.loads(json.dumps(DEFAULTS))
+
+
+def cfg() -> dict:
+    global _cached
+    with _lock:
+        if _cached is None:
+            _cached = _load()
+        return _cached
+
+
+def save(partial: dict) -> dict:
+    global _cached
+    with _lock:
+        current = _cached if _cached is not None else _load()
+        _cached = _deep_merge(current, partial)
+        CONFIG_PATH.write_text(json.dumps(_cached, indent=2), encoding="utf-8")
+        return _cached
+
+
+@router.get("/api/config")
+def get_config():
+    return cfg()
+
+
+@router.put("/api/config")
+def update_config(partial: dict):
+    return save(partial)

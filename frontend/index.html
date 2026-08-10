@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Local AI</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="vendor/highlight/atom-one-dark.min.css">
+<link rel="stylesheet" href="avatar.css">
+</head>
+<body>
+<div id="app">
+  <div id="layout">
+    <aside id="sidebar">
+      <div id="avatar">
+        <div class="avatar-face">
+          <div class="eye left"></div>
+          <div class="eye right"></div>
+          <div class="mouth"></div>
+        </div>
+      </div>
+      <button id="new-chat-btn">+ New chat</button>
+      <div id="session-list"></div>
+    </aside>
+    <div id="chat-col">
+      <header>
+        <select id="model-select"></select>
+        <button id="voice-toggle" title="Toggle spoken replies">🔊</button>
+        <button id="memory-btn" title="Memories">🧠</button>
+        <button id="clear-btn" title="Clear chat">Clear</button>
+      </header>
+      <div id="hud">
+        <div class="hud-item"><div class="hud-bar"><div id="cpu-bar" class="hud-fill"></div></div><span id="cpu-val">CPU</span></div>
+        <div class="hud-item"><div class="hud-bar"><div id="ram-bar" class="hud-fill"></div></div><span id="ram-val">RAM</span></div>
+        <div class="hud-item"><div class="hud-bar"><div id="vram-bar" class="hud-fill"></div></div><span id="vram-val">VRAM</span></div>
+        <div class="hud-item"><span id="toks-val">idle</span></div>
+      </div>
+      <main id="messages"></main>
+      <footer>
+        <textarea id="input" placeholder="Message the model... (Enter to send, Shift+Enter for newline)" rows="2"></textarea>
+        <button id="mic-btn" title="Dictate a message">🎙</button>
+        <button id="send-btn">Send</button>
+      </footer>
+    </div>
+    <aside id="memory-panel" hidden>
+      <div id="memory-head">
+        <span>Memory</span>
+        <button id="memory-close" title="Close">×</button>
+      </div>
+      <div id="memory-tabs">
+        <button class="memory-tab active" data-kind="profile">Profile</button>
+        <button class="memory-tab" data-kind="fact">Facts</button>
+        <button class="memory-tab" data-kind="episode">Episodes</button>
+        <button class="memory-tab" data-kind="reminders">⏰</button>
+      </div>
+      <div id="memory-warning" hidden>Embedding model unavailable — recall is limited. Run: ollama pull nomic-embed-text</div>
+      <div id="memory-list"></div>
+      <div id="memory-add">
+        <input id="memory-add-input" placeholder="Add a fact about you...">
+        <button id="memory-add-btn">Add</button>
+      </div>
+    </aside>
+  </div>
+</div>
+<div id="memory-toast" hidden></div>
+<script src="vendor/highlight/highlight.min.js"></script>
+<script src="vendor/highlight/languages/python.min.js"></script>
+<script src="vendor/highlight/languages/javascript.min.js"></script>
+<script src="vendor/highlight/languages/bash.min.js"></script>
+<script src="vendor/highlight/languages/json.min.js"></script>
+<script src="vendor/highlight/languages/c.min.js"></script>
+<script src="vendor/highlight/languages/cpp.min.js"></script>
+<script src="vendor/highlight/languages/rust.min.js"></script>
+<script src="vendor/highlight/languages/go.min.js"></script>
+<script src="vendor/highlight/languages/sql.min.js"></script>
+<script src="vendor/highlight/languages/yaml.min.js"></script>
+<script src="vendor/highlight/languages/markdown.min.js"></script>
+<script src="markdown-lite.js"></script>
+<script src="hardware.js"></script>
+<script src="sessions.js"></script>
+<script src="memory.js"></script>
+<script src="avatar.js"></script>
+<script src="voice.js"></script>
+<script src="chat.js"></script>
+<script src="proactive.js"></script>
+</body>
+</html>

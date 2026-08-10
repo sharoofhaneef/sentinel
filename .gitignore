@@ -1,0 +1,32 @@
+# --- Python -----------------------------------------------------------------
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# --- Runtime state and PRIVATE USER DATA ------------------------------------
+# data/ holds sentinel.db, which contains the user's real conversations and the
+# facts the memory extractor has learned about them. It must never be committed.
+# config.json is also user-specific (it embeds absolute home paths in
+# tools.allowed_roots). Ship data/config.example.json instead.
+# NOTE: this must be `data/*`, not `data/`. Git does not descend into an
+# excluded directory, so a `!` negation inside one is silently ignored.
+data/*
+!data/config.example.json
+
+# --- Vendored binaries and models -------------------------------------------
+# Fetched on demand by scripts/fetch_assets.py. Piper's Windows build is ~20 MB
+# and the lessac voice model is ~63 MB, which is over GitHub's per-file limit.
+backend/bin/
+
+# --- Editors / OS -----------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
