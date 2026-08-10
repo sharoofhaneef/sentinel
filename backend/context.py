@@ -19,7 +19,7 @@ async def _recall(session_id: str | None, history: list[dict], conf: dict) -> li
     if not query:
         return []
     vec = (await get_provider().embed([query]))[0]
-    exclude = ()
+    exclude: tuple[str, ...] = ()
     if session_id:
         state = memory_store.get_state(session_id)
         if state["episode_memory_id"]:

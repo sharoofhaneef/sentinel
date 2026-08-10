@@ -4,6 +4,7 @@ import os
 import re
 import urllib.parse
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -24,93 +25,189 @@ class ToolError(Exception):
 
 
 DEFINITIONS = [
-    {"type": "function", "function": {
-        "name": "list_dir",
-        "description": "List the files and folders in a directory on the user's computer.",
-        "parameters": {"type": "object", "properties": {
-            "path": {"type": "string", "description": "Absolute directory path, e.g. C:/Users/name/Documents"},
-        }, "required": ["path"]},
-    }},
-    {"type": "function", "function": {
-        "name": "read_file",
-        "description": "Read a text file on the user's computer.",
-        "parameters": {"type": "object", "properties": {
-            "path": {"type": "string", "description": "Absolute file path"},
-        }, "required": ["path"]},
-    }},
-    {"type": "function", "function": {
-        "name": "search_files",
-        "description": "Find files by name under a directory (recursive).",
-        "parameters": {"type": "object", "properties": {
-            "root": {"type": "string", "description": "Absolute directory to search under"},
-            "pattern": {"type": "string", "description": "Glob pattern or name fragment, e.g. *.pdf or report"},
-        }, "required": ["root", "pattern"]},
-    }},
-    {"type": "function", "function": {
-        "name": "web_search",
-        "description": "Search the web and get titles, URLs and snippets of the top results.",
-        "parameters": {"type": "object", "properties": {
-            "query": {"type": "string"},
-        }, "required": ["query"]},
-    }},
-    {"type": "function", "function": {
-        "name": "fetch_url",
-        "description": "Fetch a web page and return its readable text.",
-        "parameters": {"type": "object", "properties": {
-            "url": {"type": "string", "description": "Full http(s) URL"},
-        }, "required": ["url"]},
-    }},
-    {"type": "function", "function": {
-        "name": "remember",
-        "description": "Save a durable fact about the user to long-term memory.",
-        "parameters": {"type": "object", "properties": {
-            "content": {"type": "string", "description": "One short third-person sentence about the user"},
-            "kind": {"type": "string", "enum": ["profile", "fact"], "description": "profile for identity/preferences, fact otherwise"},
-        }, "required": ["content"]},
-    }},
-    {"type": "function", "function": {
-        "name": "set_reminder",
-        "description": "Set a reminder that will be delivered to the user at the given time.",
-        "parameters": {"type": "object", "properties": {
-            "text": {"type": "string", "description": "What to remind the user about"},
-            "due_at": {"type": "string", "description": "Local time 'YYYY-MM-DD HH:MM' (24h). Use this OR in_minutes."},
-            "in_minutes": {"type": "number", "description": "Minutes from now. Use this OR due_at."},
-        }, "required": ["text"]},
-    }},
-    {"type": "function", "function": {
-        "name": "list_reminders",
-        "description": "List the user's pending reminders.",
-        "parameters": {"type": "object", "properties": {}},
-    }},
-    {"type": "function", "function": {
-        "name": "cancel_reminder",
-        "description": "Cancel a pending reminder by its id (list_reminders shows ids).",
-        "parameters": {"type": "object", "properties": {
-            "reminder_id": {"type": "string"},
-        }, "required": ["reminder_id"]},
-    }},
-    {"type": "function", "function": {
-        "name": "write_file",
-        "description": "Write text to a file on the user's computer (asks the user to confirm first).",
-        "parameters": {"type": "object", "properties": {
-            "path": {"type": "string", "description": "Absolute file path"},
-            "content": {"type": "string"},
-        }, "required": ["path", "content"]},
-    }},
-    {"type": "function", "function": {
-        "name": "open_path",
-        "description": "Open a file, folder, or URL with the default application (asks the user to confirm first).",
-        "parameters": {"type": "object", "properties": {
-            "target": {"type": "string", "description": "Absolute path or http(s) URL"},
-        }, "required": ["target"]},
-    }},
-    {"type": "function", "function": {
-        "name": "run_command",
-        "description": "Run a PowerShell command on the user's Windows machine and return its output (asks the user to confirm first).",
-        "parameters": {"type": "object", "properties": {
-            "command": {"type": "string"},
-        }, "required": ["command"]},
-    }},
+    {
+        "type": "function",
+        "function": {
+            "name": "list_dir",
+            "description": "List the files and folders in a directory on the user's computer.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "Absolute directory path, e.g. C:/Users/name/Documents",
+                    },
+                },
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_file",
+            "description": "Read a text file on the user's computer.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Absolute file path"},
+                },
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_files",
+            "description": "Find files by name under a directory (recursive).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "root": {"type": "string", "description": "Absolute directory to search under"},
+                    "pattern": {
+                        "type": "string",
+                        "description": "Glob pattern or name fragment, e.g. *.pdf or report",
+                    },
+                },
+                "required": ["root", "pattern"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "web_search",
+            "description": "Search the web and get titles, URLs and snippets of the top results.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "fetch_url",
+            "description": "Fetch a web page and return its readable text.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": "Full http(s) URL"},
+                },
+                "required": ["url"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "remember",
+            "description": "Save a durable fact about the user to long-term memory.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "content": {
+                        "type": "string",
+                        "description": "One short third-person sentence about the user",
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": ["profile", "fact"],
+                        "description": "profile for identity/preferences, fact otherwise",
+                    },
+                },
+                "required": ["content"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "set_reminder",
+            "description": "Set a reminder that will be delivered to the user at the given time.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string", "description": "What to remind the user about"},
+                    "due_at": {
+                        "type": "string",
+                        "description": "Local time 'YYYY-MM-DD HH:MM' (24h). Use this OR in_minutes.",
+                    },
+                    "in_minutes": {"type": "number", "description": "Minutes from now. Use this OR due_at."},
+                },
+                "required": ["text"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_reminders",
+            "description": "List the user's pending reminders.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "cancel_reminder",
+            "description": "Cancel a pending reminder by its id (list_reminders shows ids).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "reminder_id": {"type": "string"},
+                },
+                "required": ["reminder_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "write_file",
+            "description": "Write text to a file on the user's computer (asks the user to confirm first).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Absolute file path"},
+                    "content": {"type": "string"},
+                },
+                "required": ["path", "content"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "open_path",
+            "description": "Open a file, folder, or URL with the default application (asks the user to confirm first).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "target": {"type": "string", "description": "Absolute path or http(s) URL"},
+                },
+                "required": ["target"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_command",
+            "description": "Run a PowerShell command on the user's Windows machine and return its output (asks the user to confirm first).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "command": {"type": "string"},
+                },
+                "required": ["command"],
+            },
+        },
+    },
 ]
 
 
@@ -225,8 +322,8 @@ async def set_reminder(text: str, due_at: str | None = None, in_minutes: float |
     elif due_at:
         try:
             due = datetime.fromisoformat(str(due_at))
-        except ValueError:
-            raise ToolError(f"Could not parse time '{due_at}' - use 'YYYY-MM-DD HH:MM'")
+        except ValueError as exc:
+            raise ToolError(f"Could not parse time '{due_at}' - use 'YYYY-MM-DD HH:MM'") from exc
     else:
         raise ToolError("Provide due_at or in_minutes")
     if due < datetime.now():
@@ -268,7 +365,11 @@ async def open_path(target: str) -> str:
 
 async def run_command(command: str) -> str:
     proc = await asyncio.create_subprocess_exec(
-        "powershell", "-NoProfile", "-NonInteractive", "-Command", command,
+        "powershell",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        command,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
         cwd=str(Path.home()),
@@ -276,14 +377,16 @@ async def run_command(command: str) -> str:
     timeout = config.cfg()["tools"]["command_timeout_sec"]
     try:
         out, _ = await asyncio.wait_for(proc.communicate(), timeout)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         proc.kill()
         return f"Command timed out after {timeout}s"
     text = out.decode("utf-8", errors="replace").strip()
-    return _cap(f"exit code {proc.returncode}\n{text}" if text else f"exit code {proc.returncode} (no output)")
+    return _cap(
+        f"exit code {proc.returncode}\n{text}" if text else f"exit code {proc.returncode} (no output)"
+    )
 
 
-REGISTRY = {
+REGISTRY: dict[str, Callable[..., Awaitable[str]]] = {
     "list_dir": list_dir,
     "read_file": read_file,
     "search_files": search_files,
@@ -329,7 +432,7 @@ async def wait_confirmation(confirm_id: str) -> bool:
     timeout = config.cfg()["tools"]["confirm_timeout_sec"]
     try:
         await asyncio.wait_for(entry["event"].wait(), timeout)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         pass
     _pending.pop(confirm_id, None)
     return entry["approved"]

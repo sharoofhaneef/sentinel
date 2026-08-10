@@ -8,7 +8,20 @@ from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from backend import agent_loop, config, context, hardware_monitor, heartbeat, memory_store, memory_worker, reminders, sessions_store, stt, tools, tts
+from backend import (
+    agent_loop,
+    config,
+    context,
+    hardware_monitor,
+    heartbeat,
+    memory_store,
+    memory_worker,
+    reminders,
+    sessions_store,
+    stt,
+    tools,
+    tts,
+)
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
@@ -50,7 +63,9 @@ async def chat(req: ChatRequest):
         ):
             yield json.dumps(event) + "\n"
 
-    return StreamingResponse(events(), media_type="application/x-ndjson", headers={"X-Recalled": str(recalled)})
+    return StreamingResponse(
+        events(), media_type="application/x-ndjson", headers={"X-Recalled": str(recalled)}
+    )
 
 
 app.include_router(config.router)

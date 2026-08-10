@@ -121,14 +121,23 @@ async def run(model: str, messages: list[dict], options: dict | None = None):
 
                 if name in tconf["confirm_required"]:
                     confirm_id = tools.create_confirmation()
-                    yield {"t": "confirm", "id": call_id, "confirm_id": confirm_id, "name": name, "args": args}
+                    yield {
+                        "t": "confirm",
+                        "id": call_id,
+                        "confirm_id": confirm_id,
+                        "name": name,
+                        "args": args,
+                    }
                     approved = await tools.wait_confirmation(confirm_id)
                     if not approved:
                         yield {"t": "tool_end", "id": call_id, "status": "denied", "result": ""}
-                        msgs.append({
-                            "role": "tool", "tool_name": name,
-                            "content": "The user DENIED this action. Do not retry it; acknowledge and move on.",
-                        })
+                        msgs.append(
+                            {
+                                "role": "tool",
+                                "tool_name": name,
+                                "content": "The user DENIED this action. Do not retry it; acknowledge and move on.",
+                            }
+                        )
                         continue
 
                 result = await tools.execute(name, args)

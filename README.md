@@ -61,9 +61,9 @@ frontend is vanilla JavaScript served straight from disk; the agent loop is
 > pywebview, and the Windows MME audio backend. The FastAPI core is portable, but
 > the voice layer and launcher are not. See [Known issues](docs/KNOWN_ISSUES.md).
 
-**Prerequisites:** Python 3.12+, [Ollama](https://ollama.com/download), and an
-NVIDIA GPU (the hardware HUD currently requires one — see
-[issue #1](docs/KNOWN_ISSUES.md#1-hardware-monitor-fails-at-import-on-non-nvidia-machines)).
+**Prerequisites:** Python 3.12+ and [Ollama](https://ollama.com/download). An
+NVIDIA GPU is recommended but not required — without one the app runs and the
+HUD simply reports `VRAM n/a`.
 
 ```powershell
 # 1. Pull the models (~4.7 GB total)

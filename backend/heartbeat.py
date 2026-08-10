@@ -104,7 +104,7 @@ async def _compose_reminder(reminder: dict) -> str:
         return fallback
     now = datetime.now().strftime("%H:%M")
     return await _compose(
-        f'It is {now}. Deliver this reminder the user set for themselves, in one short friendly '
+        f"It is {now}. Deliver this reminder the user set for themselves, in one short friendly "
         f'sentence (no markdown): "{reminder["text"]}"',
         fallback,
     )

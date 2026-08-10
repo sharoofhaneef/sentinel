@@ -59,9 +59,7 @@ def add(text: str, due: datetime) -> dict:
 
 def list_pending() -> list[dict]:
     conn = _connect()
-    rows = conn.execute(
-        "SELECT * FROM reminders WHERE status = 'pending' ORDER BY due_at"
-    ).fetchall()
+    rows = conn.execute("SELECT * FROM reminders WHERE status = 'pending' ORDER BY due_at").fetchall()
     conn.close()
     return [dict(r) for r in rows]
 
@@ -83,9 +81,7 @@ def cancel(id_prefix: str) -> bool:
 def take_due() -> list[dict]:
     now = datetime.now().strftime(TIME_FMT)
     conn = _connect()
-    rows = conn.execute(
-        "SELECT * FROM reminders WHERE status = 'pending' AND due_at <= ?", (now,)
-    ).fetchall()
+    rows = conn.execute("SELECT * FROM reminders WHERE status = 'pending' AND due_at <= ?", (now,)).fetchall()
     due = [dict(r) for r in rows]
     if due:
         conn.executemany("UPDATE reminders SET status = 'fired' WHERE id = ?", [(r["id"],) for r in due])

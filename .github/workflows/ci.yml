@@ -39,9 +39,7 @@ jobs:
         run: ruff check .
 
       - name: Format
-        # Scoped to the directories that have been formatted. backend/ and
-        # frontend/ predate the formatter; see known issue #9.
-        run: ruff format --check tests scripts
+        run: ruff format --check .
 
       - name: Types
         run: mypy
@@ -49,15 +47,31 @@ jobs:
       - name: Tests
         run: pytest
 
+  hooks:
+    name: Pre-commit hooks
+    runs-on: ubuntu-latest
+    # The hooks are installed into .git/hooks/, which is NOT versioned -- a fresh
+    # clone has no protection until someone remembers `pre-commit install`.
+    # Running them here means the guarantees hold regardless of what any
+    # individual machine has set up.
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Run all hooks
+        uses: pre-commit/action@v3.0.1
+
   imports:
     name: Import smoke test
     runs-on: ubuntu-latest
-    # EXPECTED TO FAIL until known issue #1 is fixed. hardware_monitor.py calls
-    # nvmlInit() at import time with no try/except, so every module that imports
-    # it dies on a GPU-less runner -- which is exactly the bug. This job exists
-    # to keep that visible; flip continue-on-error off once it is fixed, and it
-    # becomes a permanent regression guard.
-    continue-on-error: true
+    # Runners have no NVIDIA GPU, which is the point: this job is the permanent
+    # guard against import-time work that assumes the dev machine's hardware.
+    # It caught exactly that (nvmlInit() at import, and Whisper loading eagerly)
+    # and now gates the build.
     steps:
       - uses: actions/checkout@v4
 

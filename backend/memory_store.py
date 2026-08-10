@@ -1,7 +1,7 @@
 import json
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -60,7 +60,7 @@ def init_db():
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def pack(vec) -> bytes:
@@ -76,7 +76,10 @@ def unpack(blob: bytes) -> np.ndarray:
 
 
 def _row_to_dict(row) -> dict:
-    d = {k: row[k] for k in row.keys() if k != "embedding"}
+    # noqa SIM118: `row` is a sqlite3.Row, not a dict. Iterating it directly
+    # yields column *values*, not keys, so `for k in row` would silently build
+    # garbage. .keys() is required here.
+    d = {k: row[k] for k in row.keys() if k != "embedding"}  # noqa: SIM118
     d["has_embedding"] = row["embedding"] is not None
     return d
 
@@ -88,7 +91,15 @@ def insert_memory(kind: str, content: str, embedding=None, source_session_id: st
     conn.execute(
         "INSERT INTO memories (id, kind, content, source_session_id, created_at, updated_at, embedding)"
         " VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (memory_id, kind, content, source_session_id, now, now, pack(embedding) if embedding is not None else None),
+        (
+            memory_id,
+            kind,
+            content,
+            source_session_id,
+            now,
+            now,
+            pack(embedding) if embedding is not None else None,
+        ),
     )
     conn.commit()
     conn.close()
@@ -176,7 +187,12 @@ def get_state(session_id: str) -> dict:
     row = conn.execute("SELECT * FROM memory_state WHERE session_id = ?", (session_id,)).fetchone()
     conn.close()
     if row is None:
-        return {"session_id": session_id, "extracted_upto": 0, "summarized_upto": 0, "episode_memory_id": None}
+        return {
+            "session_id": session_id,
+            "extracted_upto": 0,
+            "summarized_upto": 0,
+            "episode_memory_id": None,
+        }
     return dict(row)
 
 
@@ -190,8 +206,12 @@ def set_state(session_id: str, **fields):
         " ON CONFLICT(session_id) DO UPDATE SET extracted_upto = ?, summarized_upto = ?, episode_memory_id = ?",
         (
             session_id,
-            state["extracted_upto"], state["summarized_upto"], state["episode_memory_id"],
-            state["extracted_upto"], state["summarized_upto"], state["episode_memory_id"],
+            state["extracted_upto"],
+            state["summarized_upto"],
+            state["episode_memory_id"],
+            state["extracted_upto"],
+            state["summarized_upto"],
+            state["episode_memory_id"],
         ),
     )
     conn.commit()

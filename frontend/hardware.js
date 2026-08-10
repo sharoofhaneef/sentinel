@@ -14,8 +14,14 @@ function connectHardwareSocket() {
     setBar("cpu-bar", "cpu-val", s.cpu_percent, `CPU ${s.cpu_percent.toFixed(0)}%`);
     const ramPercent = (s.ram_used_gb / s.ram_total_gb) * 100;
     setBar("ram-bar", "ram-val", ramPercent, `RAM ${s.ram_used_gb.toFixed(1)}/${s.ram_total_gb.toFixed(1)}GB`);
-    const vramPercent = (s.vram_used_gb / s.vram_total_gb) * 100;
-    setBar("vram-bar", "vram-val", vramPercent, `VRAM ${s.vram_used_gb.toFixed(1)}/${s.vram_total_gb.toFixed(1)}GB`);
+    // vram_* are null on machines with no NVIDIA GPU - show the bar empty
+    // rather than crashing the whole stats socket on a missing reading.
+    if (s.vram_total_gb) {
+      const vramPercent = (s.vram_used_gb / s.vram_total_gb) * 100;
+      setBar("vram-bar", "vram-val", vramPercent, `VRAM ${s.vram_used_gb.toFixed(1)}/${s.vram_total_gb.toFixed(1)}GB`);
+    } else {
+      setBar("vram-bar", "vram-val", 0, "VRAM n/a");
+    }
     document.getElementById("toks-val").textContent = s.busy
       ? `${s.tokens_per_sec.toFixed(1)} tok/s`
       : s.tokens_per_sec

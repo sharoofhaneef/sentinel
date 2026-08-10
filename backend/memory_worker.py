@@ -60,19 +60,21 @@ def start():
     global _loop, _queue
     _loop = asyncio.get_running_loop()
     _queue = asyncio.Queue()
-    _loop.create_task(_run())
+    _loop.create_task(_run(_queue))
     if config.cfg()["memory"]["backfill_existing_sessions"]:
         for sid in memory_store.sessions_needing_backfill():
             _queue.put_nowait(sid)
 
 
-async def _run():
+async def _run(queue: asyncio.Queue):
+    # The queue is passed in rather than read from the module global, so it is
+    # non-optional here - _run only ever exists after start() created it.
     while True:
-        session_id = await _queue.get()
+        session_id = await queue.get()
         await asyncio.sleep(3)  # debounce: let rapid follow-up writes land first
         batch = {session_id}
-        while not _queue.empty():
-            batch.add(_queue.get_nowait())
+        while not queue.empty():
+            batch.add(queue.get_nowait())
         for sid in batch:
             try:
                 await _process(sid)
@@ -155,7 +157,9 @@ async def _summarize(session_id: str, messages: list[dict], conf: dict):
     if episode_id:
         memory_store.update_memory(episode_id, summary, embedding=embedding)
     else:
-        episode_id = memory_store.insert_memory("episode", summary, embedding=embedding, source_session_id=session_id)
+        episode_id = memory_store.insert_memory(
+            "episode", summary, embedding=embedding, source_session_id=session_id
+        )
     memory_store.set_state(session_id, summarized_upto=len(messages), episode_memory_id=episode_id)
     saved_total += 1
 
@@ -174,7 +178,7 @@ async def _process(session_id: str):
         memory_store.set_state(session_id, extracted_upto=0, summarized_upto=0)
         return
 
-    new_messages = messages[state["extracted_upto"]:]
+    new_messages = messages[state["extracted_upto"] :]
     roles = {m.get("role") for m in new_messages}
     if {"user", "assistant"} <= roles:
         await _wait_idle()

@@ -7,7 +7,29 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+- The server no longer dies at import on machines without an NVIDIA GPU.
+  `nvmlInit()` is guarded and the HUD degrades to CPU/RAM, showing "VRAM n/a"
+- The Whisper model loads on first transcription instead of at import, removing
+  seconds of startup cost (and a silent ~500 MB download) for every user
+- Closed the `LLMProvider` abstraction leak: `stream_chat_raw` is part of the
+  protocol with a documented chunk contract, rather than an Ollama-only method
+  the agent loop depended on
+- Removed a UTF-8 BOM from `requirements.lock` that made its first line unparseable
+
+### Changed
+- Cleared the ruff and mypy baselines entirely — no per-module suppressions
+  remain, and CI lints, formats, and type-checks the whole repository
+
 ### Added
+- Documentation coverage is now enforced by tests: a new tool that is missing
+  from `SECURITY.md`, or a config key missing from `CONFIGURATION.md`, fails the
+  build. Broken relative links between docs fail too
+- Packaging guards asserting `.gitignore` and the pre-commit protections are
+  intact, and that `requirements.lock` stays in sync with `requirements.txt`
+- CI runs the pre-commit hooks, so protection no longer depends on each clone
+  remembering `pre-commit install`
+- The import smoke job gates the build instead of reporting into the void
 - Project documentation: README, architecture guide, ADRs, configuration
   reference, security model, and known-issues register
 - Version control with a `.gitignore` that excludes runtime state and personal data

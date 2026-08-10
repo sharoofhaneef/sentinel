@@ -1,4 +1,4 @@
-﻿# Snapshot of the known-good runtime environment (Python 3.12.10, Windows).
+# Snapshot of the known-good runtime environment (Python 3.12.10, Windows).
 #
 # requirements.txt is intentionally loose for readability; this file records
 # exact versions so a broken environment can be reproduced or restored:

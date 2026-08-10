@@ -31,9 +31,6 @@ repos:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
-        # Scoped to formatted directories; backend/ predates the formatter.
-        # See docs/KNOWN_ISSUES.md#9.
-        files: ^(tests|scripts)/
 
   - repo: local
     hooks:

@@ -1,7 +1,8 @@
 import json
 import time
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import AsyncIterator, Protocol
+from typing import Protocol
 
 import httpx
 
@@ -24,7 +25,26 @@ embed_ok: bool | None = None
 
 
 class LLMProvider(Protocol):
-    def stream_chat(self, model: str, messages: list[dict], options: dict | None = None) -> AsyncIterator[str]: ...
+    def stream_chat(
+        self, model: str, messages: list[dict], options: dict | None = None
+    ) -> AsyncIterator[str]: ...
+
+    def stream_chat_raw(
+        self,
+        model: str,
+        messages: list[dict],
+        tools: list[dict] | None = None,
+        options: dict | None = None,
+    ) -> AsyncIterator[dict]:
+        """Yield whole chat chunks, not just text, so the agent loop can read
+        `message.tool_calls` alongside streamed content.
+
+        Chunks currently follow Ollama's shape: {"message": {"content": str,
+        "tool_calls": [...]}, "done": bool}. A second provider must translate
+        its own stream into that shape. Normalizing this into a typed chunk
+        class is the right eventual fix - see ADR-0003.
+        """
+        ...
 
     async def complete(
         self, model: str, messages: list[dict], json_schema: dict | None = None, options: dict | None = None
@@ -44,23 +64,25 @@ class OllamaProvider:
             payload["tools"] = tools
         if options:
             payload["options"] = options
-        async with httpx.AsyncClient(timeout=None) as client:
-            async with client.stream("POST", f"{cfg()['ollama_url']}/api/chat", json=payload) as resp:
-                if resp.status_code != 200:
-                    body = (await resp.aread()).decode("utf-8", errors="replace")
-                    raise RuntimeError(f"Ollama returned {resp.status_code}: {body[:300]}")
-                async for line in resp.aiter_lines():
-                    if not line:
-                        continue
-                    chunk = json.loads(line)
-                    yield chunk
-                    if chunk.get("done"):
-                        eval_count = chunk.get("eval_count")
-                        eval_duration = chunk.get("eval_duration")
-                        if eval_count and eval_duration:
-                            generation_state.last_tokens_per_sec = eval_count / (eval_duration / 1e9)
-                            generation_state.last_updated = time.time()
-                        break
+        async with (
+            httpx.AsyncClient(timeout=None) as client,
+            client.stream("POST", f"{cfg()['ollama_url']}/api/chat", json=payload) as resp,
+        ):
+            if resp.status_code != 200:
+                body = (await resp.aread()).decode("utf-8", errors="replace")
+                raise RuntimeError(f"Ollama returned {resp.status_code}: {body[:300]}")
+            async for line in resp.aiter_lines():
+                if not line:
+                    continue
+                chunk = json.loads(line)
+                yield chunk
+                if chunk.get("done"):
+                    eval_count = chunk.get("eval_count")
+                    eval_duration = chunk.get("eval_duration")
+                    if eval_count and eval_duration:
+                        generation_state.last_tokens_per_sec = eval_count / (eval_duration / 1e9)
+                        generation_state.last_updated = time.time()
+                    break
 
     async def stream_chat(self, model: str, messages: list[dict], options: dict | None = None):
         generation_state.busy = True

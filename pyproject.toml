@@ -28,21 +28,6 @@ ignore = [
 # Tests reach into private helpers on purpose.
 "tests/*" = ["SLF001"]
 
-# --- Legacy baseline --------------------------------------------------------
-# Ruff was introduced after these modules were written. Rather than rewrite
-# working code in the same commit that adds the linter -- which would bury the
-# tooling change in unrelated churn -- the existing findings are baselined here
-# and tracked as known issue #9. New code is held to the full ruleset.
-#
-# Clear the backlog with:  ruff check --fix . && ruff format .
-# then delete the matching lines below. See docs/KNOWN_ISSUES.md#9.
-"backend/memory_store.py" = ["UP017", "SIM118"]
-"backend/providers.py" = ["UP035", "SIM117"]
-"backend/server.py" = ["I001"]
-"backend/sessions_store.py" = ["UP017"]
-"backend/stt.py" = ["I001"]
-"backend/tools.py" = ["UP041", "B904"]
-
 [tool.ruff.format]
 quote-style = "double"
 
@@ -59,33 +44,6 @@ check_untyped_defs = true
 warn_unused_ignores = true
 warn_redundant_casts = true
 no_implicit_optional = true
-
-# --- Legacy baseline --------------------------------------------------------
-# Pre-existing findings, silenced per module so new code is still checked.
-# Tracked as known issue #10; remove an override once its module is clean.
-
-[[tool.mypy.overrides]]
-# stream_chat_raw exists on OllamaProvider but not on the LLMProvider protocol,
-# because it exposes Ollama's raw chunk shape. This is the real cost of
-# ADR-0003 and is documented there -- mypy is correct to flag it.
-module = "backend.agent_loop"
-disable_error_code = ["attr-defined"]
-
-[[tool.mypy.overrides]]
-# Module-level `_queue: Queue | None` is populated by start(); the consumer
-# runs only after that, but mypy cannot see the ordering.
-module = "backend.memory_worker"
-disable_error_code = ["union-attr"]
-
-[[tool.mypy.overrides]]
-# `exclude = ()` narrows to tuple[()], then gets a 1-tuple assigned.
-module = "backend.context"
-disable_error_code = ["assignment"]
-
-[[tool.mypy.overrides]]
-# Dynamic dispatch through the REGISTRY dict.
-module = "backend.tools"
-disable_error_code = ["operator"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

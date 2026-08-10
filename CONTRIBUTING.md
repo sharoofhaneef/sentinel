@@ -3,7 +3,7 @@
 ## Setup
 
 Requires Python 3.12+, [Ollama](https://ollama.com/download), and Windows (see
-[Known issues #8](docs/KNOWN_ISSUES.md#8-windows-only)).
+[Known issues](docs/KNOWN_ISSUES.md)).
 
 ```powershell
 python -m venv venv
@@ -83,7 +83,7 @@ Present tense, imperative, explaining why where it isn't obvious:
 Lazy-load the Whisper model
 
 Loading it at import blocked startup for several seconds even for users
-who never touch voice input. Fixes known issue #2.
+who never touch voice input. Moves the entry to Fixed in KNOWN_ISSUES.md.
 ```
 
 ## A note on privacy

@@ -39,14 +39,25 @@ not-yet-configured path, not a bug.
 second implementation lands, and a reader can reasonably mistake it for
 unfinished work. This ADR exists partly to answer that question.
 
-One real leak: `agent_loop.py` calls `stream_chat_raw`, which is on
-`OllamaProvider` but **not** on the `LLMProvider` protocol, because it exposes
-Ollama's chunk shape. A second provider will have to either implement that
-method or force the tool loop to be rewritten against a normalized chunk type.
-That is the actual cost of this decision, and it is worth naming honestly.
+## The leak, and how far it is closed
+
+`agent_loop.py` needs more than streamed text — it needs `message.tool_calls`,
+which means it calls `stream_chat_raw`. That method originally existed only on
+`OllamaProvider`, not on the protocol, so the abstraction quietly did not cover
+its most important consumer. Mypy flagged it, which is how it was caught.
+
+`stream_chat_raw` is now **part of the protocol**, with its chunk contract
+written down: `{"message": {"content": str, "tool_calls": [...]}, "done": bool}`.
+
+That is honest but not free. The contract is still *Ollama's wire shape wearing a
+protocol's clothes* — a second provider must translate its own stream into that
+structure rather than into something neutral. The type checker is satisfied and
+the requirement is now documented instead of implicit, but the coupling is real.
 
 ## Reversal condition
 
 None — the next provider makes this decision pay off rather than reversing it.
-The `stream_chat_raw` leak should be closed at that point by promoting a
-normalized chunk type into the protocol.
+When it arrives, replace the raw dict in `stream_chat_raw` with a typed chunk
+class owned by this module, so providers translate into *our* shape rather than
+Ollama's. Doing that speculatively now would be guessing at a second provider's
+needs before one exists.

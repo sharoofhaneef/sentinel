@@ -23,7 +23,7 @@ Store embeddings as L2-normalized float32 BLOBs in the existing SQLite
 matrix multiply:
 
 ```python
-sims = matrix @ query          # cosine, because both sides are pre-normalized
+sims = matrix @ query  # cosine, because both sides are pre-normalized
 order = np.argsort(sims)[::-1][:top_k]
 ```
 

@@ -1,69 +1,15 @@
 # Known issues
 
 A deliberately honest register of defects and rough edges. Everything here was
-found by reading the code, not by a user hitting it. Nothing listed is a
-blocker for the app on its development machine — but several are blockers for
-anyone *else* running it, which is exactly why they are written down.
+found by reading the code, not by a user hitting it.
 
 Ordered by severity. Each entry names the file, the impact, and a suggested fix.
+Resolved entries move to [Fixed](#fixed) rather than disappearing, so the
+register shows what was dealt with as well as what remains.
 
 ---
 
-## 1. Hardware monitor fails at import on non-NVIDIA machines
-
-**Severity: High** · `backend/hardware_monitor.py:12-13`
-
-```python
-pynvml.nvmlInit()
-_gpu_handle = pynvml.nvmlDeviceGetHandleByIndex(0)
-```
-
-These run at **module import time** with no `try`/`except`. `server.py:11`
-imports `hardware_monitor` unconditionally, so on any machine without an NVIDIA
-GPU and driver, `nvmlInit()` raises and **the entire server fails to start** —
-not the HUD, the whole application.
-
-This also blocks CI: GitHub Actions runners have no GPU, so an import smoke test
-fails until this is fixed. The CI workflow currently marks that job
-`continue-on-error` for exactly this reason.
-
-*Fix:* wrap both calls in `try`/`except`, set `_gpu_handle = None` on failure,
-and have `read_stats()` omit or zero the GPU fields when it is `None`. The HUD
-should degrade to CPU/RAM only, not take the app down with it.
-
----
-
-## 2. Whisper model loads at import time
-
-**Severity: Medium** · `backend/stt.py`
-
-`WhisperModel("small.en")` is constructed at module scope, so importing
-`backend.server` blocks for seconds while ~500 MB of weights load — even for a
-user who never touches voice input. On first run it also downloads the model
-with no progress indication, which reads as a hang.
-
-*Fix:* lazy-load behind a module-level `_model` global populated on first use in
-the `/api/stt/stop` handler.
-
----
-
-## 3. `requirements.txt` is fully unpinned
-
-**Severity: Medium** · `requirements.txt`
-
-Nine dependencies, zero version constraints. FastAPI, pydantic, and numpy have
-all shipped breaking majors historically; a fresh `pip install` months from now
-may produce an environment that does not run, with no way to tell what changed.
-
-`requirements.lock` (a `pip freeze` of the known-good environment) is committed
-as an interim reproducibility guarantee, but the loose file is what the README
-tells people to install.
-
-*Fix:* add lower bounds and major-version caps, e.g. `fastapi>=0.115,<1.0`.
-
----
-
-## 4. `run_command` is outside the path sandbox
+## 1. `run_command` is outside the path sandbox
 
 **Severity: Medium** · `backend/tools.py`
 
@@ -81,21 +27,23 @@ command in a monospace diff-style block so it is actually read before approval.
 
 ---
 
-## 5. `DB_PATH` is defined three times
+## 2. `DB_PATH` is defined three times
 
-**Severity: Low** · `memory_store.py:15`, `reminders.py`, `sessions_store.py`
+**Severity: Low** · `memory_store.py`, `reminders.py`, `sessions_store.py`
 
 Three modules independently compute the same path to `data/sentinel.db`. They
-agree today. A future change to the data directory has to find all three.
+agree today. A future change to the data directory has to find all three — and
+anything that redirects the database for testing has to patch all three, which
+is a real papercut (see the demo-server pattern used for screenshots).
 
 *Fix:* single definition in `backend/config.py` (which already computes
 `DATA_DIR`), imported by the rest.
 
 ---
 
-## 6. `web_search` parses HTML with a regex
+## 3. `web_search` parses HTML with a regex
 
-**Severity: Low** · `backend/tools.py:181-184`
+**Severity: Low** · `backend/tools.py`
 
 Results are extracted from DuckDuckGo's HTML endpoint with a regex over
 `class="result__a"` and `class="result__snippet"`. This breaks whenever DDG
@@ -108,7 +56,7 @@ parser.
 
 ---
 
-## 7. Every DB helper opens its own connection
+## 4. Every DB helper opens its own connection
 
 **Severity: Low** · `backend/memory_store.py` and siblings
 
@@ -122,9 +70,23 @@ explicit rather than accidental.
 
 ---
 
-## 8. Windows-only
+## 5. `requirements.txt` is unpinned
 
-**Severity: Low (by design)** · `tts.py:15`, `run.bat`, `tools.py`
+**Severity: Low** · `requirements.txt`
+
+Nine dependencies, no version constraints. `requirements.lock` now pins the
+known-good environment exactly, and `tests/test_packaging.py` fails if the two
+drift apart — so reproducibility is covered. What remains is that a fresh
+`pip install -r requirements.txt` still resolves to whatever is current, which
+may one day be a breaking major.
+
+*Fix:* add lower bounds and major-version caps, e.g. `fastapi>=0.115,<1.0`.
+
+---
+
+## 6. Windows-only
+
+**Severity: Low (by design)** · `tts.py`, `run.bat`, `tools.py`
 
 `piper.exe`, `os.startfile`, PowerShell in `run_command`, WebView2, and the MME
 audio path all assume Windows. The FastAPI core is portable; the shell around it
@@ -133,60 +95,53 @@ barrier to anyone else running the project.
 
 ---
 
-## 9. Lint and format debt in `backend/`
-
-**Severity: Low (tracked)** · `pyproject.toml` `[tool.ruff.lint.per-file-ignores]`
-
-Ruff was added after the backend was written, and it found 10 findings across
-six modules — all stylistic modernization (`datetime.UTC` over
-`datetime.timezone.utc`, `TimeoutError` over `asyncio.TimeoutError`, import
-sorting, `raise ... from err`). The formatter would additionally reformat 11
-files.
-
-None are bugs, and fixing them would have meant rewriting working modules in the
-same commit that introduced the linter — burying the tooling change in unrelated
-churn, while colliding with in-flight feature work. They are baselined per-module
-instead, so **new code is held to the full ruleset** while the backlog stays
-visible.
-
-One is a probable false positive: `SIM118` on `memory_store.py:79` suggests
-`key in dict` instead of `key in row.keys()`, but the object is a `sqlite3.Row`,
-where `in` does not test keys. Do not apply that autofix blindly.
-
-*Fix:* when no feature work is in flight, run `ruff check --fix .` then
-`ruff format .`, drop the `per-file-ignores` block, and widen the CI format step
-from `tests scripts` to `.`. Review the `SIM118` change by hand.
-
----
-
-## 10. Type-check debt in `backend/`
-
-**Severity: Low (tracked)** · `pyproject.toml` `[[tool.mypy.overrides]]`
-
-Mypy reports 6 errors, silenced per module. One is genuinely interesting rather
-than cosmetic:
-
-```
-backend/agent_loop.py:66: "LLMProvider" has no attribute "stream_chat_raw"
-```
-
-`agent_loop` calls `stream_chat_raw`, which exists on `OllamaProvider` but is
-**not** part of the `LLMProvider` protocol, because it exposes Ollama's raw
-chunk shape. Mypy is correct: the abstraction leaks. This is the real cost of
-[ADR-0003](adr/0003-ollama-only-behind-a-provider-protocol.md) and is documented
-there — a second provider will have to either implement that method or force the
-tool loop to be rewritten against a normalized chunk type.
-
-The rest are narrower: an unpopulated `Queue | None` in `memory_worker`, a
-`tuple[()]` narrowing in `context.py:26`, and dynamic dispatch through
-`tools.REGISTRY`.
-
-*Fix:* address them module by module, removing each override as its module goes
-clean. The `agent_loop` one should be resolved by promoting a normalized chunk
-type into the protocol, not by widening the ignore.
-
----
-
 ## Fixed
 
-*(Nothing yet — entries move here with the commit that resolved them.)*
+### ✅ Hardware monitor crashed the server on non-NVIDIA machines
+*Was: High* · `backend/hardware_monitor.py`
+
+`pynvml.nvmlInit()` and `nvmlDeviceGetHandleByIndex(0)` ran at **module import
+time** with no `try`/`except`, and `server.py` imports the module
+unconditionally — so on any machine without an NVIDIA GPU, the entire
+application failed to start. Not the HUD: the whole app.
+
+Now wrapped; `_gpu_handle` is `None` on failure and `read_stats()` returns
+`null` for the VRAM fields, which the frontend renders as "VRAM n/a" instead of
+crashing the stats socket. The CI import-smoke job runs on GPU-less runners and
+**gates the build**, so this cannot regress.
+
+### ✅ Whisper model loaded at import time
+*Was: Medium* · `backend/stt.py`
+
+`WhisperModel("small.en")` was constructed at module scope, blocking startup for
+seconds for every user — including those who never touch voice — and silently
+downloading ~500 MB on a fresh machine. Now lazy-loaded behind `_get_model()` on
+first transcription.
+
+### ✅ Lint and format debt in `backend/`
+*Was: Low (tracked)*
+
+Ten ruff findings and eleven unformatted files were baselined per-module when
+the linter was introduced. The backlog is cleared, the `per-file-ignores`
+baseline is gone, and CI format-checks the **whole repo**.
+
+One suppression survives deliberately: `SIM118` at `memory_store.py:82`. The
+object is a `sqlite3.Row`, where iterating yields column *values*, not keys — the
+suggested autofix would silently produce garbage. It carries an inline `noqa`
+explaining why.
+
+### ✅ Type-check debt in `backend/`
+*Was: Low (tracked)*
+
+Six mypy errors were silenced per-module. All are fixed and every override is
+removed. The substantive one was `agent_loop` calling `stream_chat_raw`, which
+existed on `OllamaProvider` but not on the `LLMProvider` protocol — a real
+abstraction leak. `stream_chat_raw` is now part of the protocol, with its chunk
+contract documented; see [ADR-0003](adr/0003-ollama-only-behind-a-provider-protocol.md).
+
+### ✅ `requirements.lock` had a UTF-8 BOM
+*Was: unreported* · found by `tests/test_packaging.py`
+
+PowerShell 5.1's `Out-File -Encoding utf8` writes a byte-order mark, which made
+the first line of the lockfile unparseable as a comment. Caught by the packaging
+test on its first run.
