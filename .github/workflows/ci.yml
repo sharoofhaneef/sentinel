@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, types, tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # The test suite deliberately needs no GPU, no network, and no Ollama, so
+      # only the dev tools and the few runtime imports the tests touch are
+      # installed. Pulling the full requirements.txt would drag in
+      # faster-whisper, ctranslate2, and onnxruntime for no benefit.
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+          pip install fastapi httpx numpy pydantic
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Format
+        # Scoped to the directories that have been formatted. backend/ and
+        # frontend/ predate the formatter; see known issue #9.
+        run: ruff format --check tests scripts
+
+      - name: Types
+        run: mypy
+
+      - name: Tests
+        run: pytest
+
+  imports:
+    name: Import smoke test
+    runs-on: ubuntu-latest
+    # EXPECTED TO FAIL until known issue #1 is fixed. hardware_monitor.py calls
+    # nvmlInit() at import time with no try/except, so every module that imports
+    # it dies on a GPU-less runner -- which is exactly the bug. This job exists
+    # to keep that visible; flip continue-on-error off once it is fixed, and it
+    # becomes a permanent regression guard.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install runtime dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Import every backend module
+        run: |
+          python - <<'PY'
+          import importlib, pkgutil, sys
+          import backend
+
+          failed = []
+          for mod in pkgutil.iter_modules(backend.__path__, "backend."):
+              try:
+                  importlib.import_module(mod.name)
+                  print(f"ok   {mod.name}")
+              except Exception as err:
+                  failed.append((mod.name, err))
+                  print(f"FAIL {mod.name}: {type(err).__name__}: {err}")
+
+          if failed:
+              sys.exit(f"\n{len(failed)} module(s) failed to import")
+          PY

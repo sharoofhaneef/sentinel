@@ -1,0 +1,158 @@
+# Sentinel
+
+**A personal AI agent that runs entirely on your own machine — and fits in 4 GB of VRAM.**
+
+[![CI](https://github.com/USERNAME/local-ai-chat/actions/workflows/ci.yml/badge.svg)](https://github.com/USERNAME/local-ai-chat/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/)
+
+Sentinel is a desktop AI assistant with long-term memory, tool use, voice, and a
+pulse. No API keys, no cloud round-trips, no telemetry — the model, the
+embeddings, the speech recognition, and the speech synthesis all run locally
+against [Ollama](https://ollama.com). Your conversations never leave the machine.
+
+<!-- SCREENSHOT: replace with a capture of the app window. -->
+<!-- ![Sentinel](docs/images/screenshot.png) -->
+
+---
+
+## What it does
+
+- **Remembers you.** A three-tier memory system (profile / fact / episode) learns
+  durable things about you in the background and recalls them by semantic
+  similarity, so context survives across sessions instead of dying with the chat.
+- **Does things, with your permission.** Twelve tools — read files, search your
+  disk, search the web, write files, open apps, run PowerShell. Anything
+  destructive stops and waits for an explicit **Allow** or **Deny** in the chat.
+- **Listens and speaks.** Whisper transcribes your voice and Piper speaks the
+  reply, both fully offline, both pinned to the CPU.
+- **Speaks first.** A background heartbeat delivers reminders when they come due
+  and greets you once a day — the agent has a life outside your prompts.
+- **Shows its vitals.** A live HUD reports GPU utilization, VRAM, RAM, and
+  tokens/sec while the model is generating.
+
+## Why it's interesting
+
+Sentinel is built for an **RTX 3050 Laptop with 4 GB of VRAM**, and that
+constraint drives nearly every design decision in the codebase. A 7B model at Q4
+already spills to the CPU on this hardware, which means VRAM is a budget that
+every subsystem has to negotiate for:
+
+| Decision | Reason |
+|---|---|
+| Embeddings run with `num_gpu: 0` | A 274 MB embedding model loaded on the GPU would evict the chat model mid-conversation. Pinning it to the CPU costs ~200 ms per embed and saves a multi-second reload. |
+| The utility model *is* the chat model | Extraction and summarization reuse `qwen2.5-coder:7b` rather than loading a second model, because model swapping is the single most expensive operation on a 4 GB card. |
+| `num_ctx` capped at 4096 | The safe ceiling before KV cache growth pushes more layers onto the CPU. |
+| Whisper and Piper are CPU-only | The dedicated GPU is reserved exclusively for LLM inference. |
+| Memory extraction waits for an idle GPU | The background worker polls `generation_state.busy` and only runs when you are not mid-generation, so it never competes with the response you are reading. |
+| No vector database | 10–10,000 memories is a NumPy matrix multiply, not a database problem. See [ADR-0001](docs/adr/0001-sqlite-numpy-over-vector-db.md). |
+
+There is also no build step, no `package.json`, and no agent framework. The
+frontend is vanilla JavaScript served straight from disk; the agent loop is
+~200 lines of Python. Everything is inspectable.
+
+## Quickstart
+
+> **Windows only, today.** Sentinel depends on `piper.exe`, WebView2 via
+> pywebview, and the Windows MME audio backend. The FastAPI core is portable, but
+> the voice layer and launcher are not. See [Known issues](docs/KNOWN_ISSUES.md).
+
+**Prerequisites:** Python 3.12+, [Ollama](https://ollama.com/download), and an
+NVIDIA GPU (the hardware HUD currently requires one — see
+[issue #1](docs/KNOWN_ISSUES.md#1-hardware-monitor-fails-at-import-on-non-nvidia-machines)).
+
+```powershell
+# 1. Pull the models (~4.7 GB total)
+ollama pull qwen2.5-coder:7b
+ollama pull nomic-embed-text
+
+# 2. Set up the environment
+git clone https://github.com/USERNAME/local-ai-chat.git
+cd local-ai-chat
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+
+# 3. Fetch the Piper TTS binary and voice model (~85 MB, not in git)
+python scripts/fetch_assets.py
+
+# 4. Run
+.\run.bat
+```
+
+The app opens in a native window. First launch writes `data/config.json` from
+the defaults and creates `data/sentinel.db`.
+
+## Architecture at a glance
+
+```mermaid
+flowchart TB
+    UI["pywebview window<br/><i>vanilla JS, no build step</i>"]
+    API["FastAPI<br/><i>127.0.0.1:8743</i>"]
+    CTX["context.assemble<br/><i>persona + recall + token budget</i>"]
+    LOOP["agent_loop.run<br/><i>NDJSON event stream</i>"]
+    GATE{"Destructive<br/>tool?"}
+    TOOLS["12 tools<br/><i>path-sandboxed</i>"]
+    OLL["Ollama<br/><i>qwen2.5-coder:7b</i>"]
+    DB[("sentinel.db<br/><i>memories · sessions · reminders</i>")]
+    WORKER["memory_worker<br/><i>extracts when GPU idle</i>"]
+    HB["heartbeat<br/><i>20s tick</i>"]
+
+    UI -->|"POST /api/chat"| API --> CTX --> LOOP --> OLL
+    LOOP --> GATE
+    GATE -->|"yes"| UI
+    GATE -->|"no"| TOOLS
+    UI -.->|"POST /api/tools/confirm"| TOOLS
+    TOOLS --> LOOP
+    CTX <--> DB
+    WORKER --> DB
+    LOOP -.-> WORKER
+    HB -->|"/ws/agent"| UI
+    HB --> DB
+```
+
+Full walkthrough in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), with the
+reasoning behind each choice recorded as [ADRs](docs/adr/).
+
+## Project status
+
+Sentinel is being built in four pillars. Three have landed:
+
+| Pillar | Status | What it means |
+|---|---|---|
+| **Soul** — identity + memory | ✅ Shipped | Config system, provider seam, 3-tier memory, background extraction, memory panel |
+| **Hands** — tool use | ✅ Shipped | 12 tools, path sandboxing, confirm-before-acting gate, multi-iteration loop |
+| **Heartbeat** — proactive life | ✅ Shipped | Scheduler, reminders, daily greeting, offline outbox |
+| **Tiered brain** — model routing | 🔜 Planned | Small resident router model (1.5–3B), 7B for reasoning, cloud escalation |
+
+The cloud escalation path is deliberately built-but-unplugged: `providers.py`
+defines an `LLMProvider` protocol and `get_provider()` raises for anything other
+than Ollama until a key is configured. That seam is intentional, not unfinished
+— see [ADR-0003](docs/adr/0003-ollama-only-behind-a-provider-protocol.md).
+
+## Documentation
+
+| Document | What's in it |
+|---|---|
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Request lifecycle, memory pipeline, tool handshake |
+| [CONFIGURATION.md](docs/CONFIGURATION.md) | Every config key, and its safe range on 4 GB |
+| [SECURITY.md](docs/SECURITY.md) | Threat model for an agent that can run shell commands |
+| [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Honest defect register |
+| [adr/](docs/adr/) | Why the important decisions were made |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Dev setup, tests, code style |
+
+## Development
+
+```powershell
+pip install -r requirements-dev.txt
+pre-commit install
+
+ruff check .          # lint
+ruff format .         # format
+mypy backend          # types
+pytest -q             # tests
+```
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,82 @@
+# Configuration
+
+Configuration lives in `data/config.json`, which is created from the defaults in
+`backend/config.py` on first run. The file is **deep-merged over the defaults**
+at startup, so it only needs to contain the keys you want to change — a missing
+key is not a missing value.
+
+Config is cached in-process after first read. Changes made by editing the file
+require a restart; changes made through `PUT /api/config` or the settings panel
+take effect immediately.
+
+`data/config.example.json` is the committed reference copy. `data/config.json`
+itself is gitignored, because `tools.allowed_roots` contains your home path.
+
+## Top level
+
+| Key | Default | Notes |
+|---|---|---|
+| `agent_name` | `"Sentinel"` | Substituted into `persona` wherever `{agent_name}` appears. A placeholder by design — the agent's identity is yours to set. |
+| `persona` | see below | The system prompt's first block. The current local time is appended automatically on every turn. |
+| `provider` | `"ollama"` | Only `ollama` is implemented; anything else raises. See [ADR-0003](adr/0003-ollama-only-behind-a-provider-protocol.md). |
+| `ollama_url` | `"http://127.0.0.1:11434"` | Change only if Ollama runs on another host or port. |
+
+## `models`
+
+| Key | Default | Notes |
+|---|---|---|
+| `chat_default` | `"qwen2.5-coder:7b"` | The conversational model. On 4 GB VRAM a 7B at Q4 is the ceiling and already splits ~60/40 to CPU. |
+| `utility` | `"qwen2.5-coder:7b"` | Used for memory extraction and summarization. **Intentionally the same as `chat_default`** so no model swap occurs. If extraction quality is poor, `qwen2.5:3b-instruct` is the known fallback — it follows JSON schemas more reliably than a coder-tuned model, at the cost of a swap on every extraction. |
+| `embedding` | `"nomic-embed-text"` | 768 dimensions. **Changing this invalidates every stored embedding** — existing memories keep their old vectors and will compare nonsensically against new ones. Delete and re-extract if you change it. |
+
+## `memory`
+
+| Key | Default | Safe range | Notes |
+|---|---|---|---|
+| `enabled` | `true` | | Disables recall and extraction entirely. |
+| `recall_top_k` | `4` | 2–8 | How many `fact`/`episode` memories to inject. Every one costs context tokens; above ~8 you are trading conversation history for recall. |
+| `recall_min_similarity` | `0.35` | 0.25–0.5 | Floor for injection. Too low and irrelevant memories leak into the prompt and confuse the model; too high and nothing is ever recalled. Tuned against `nomic-embed-text` and not transferable to another embedding model. |
+| `dedupe_similarity` | `0.90` | 0.85–0.95 | Above this, a new candidate updates the existing memory instead of inserting. Lower it if you see near-duplicates accumulating; raise it if distinct facts are being collapsed. |
+| `summary_min_new_messages` | `6` | 4–12 | Messages that must accumulate before the rolling episode summary is regenerated. Each regeneration is an LLM call. |
+| `backfill_existing_sessions` | `true` | | Extracts memories from pre-existing sessions on startup. Slow on CPU embeddings; set `false` if startup is sluggish. |
+
+## `context`
+
+| Key | Default | Safe range | Notes |
+|---|---|---|---|
+| `num_ctx` | `4096` | 2048–8192 | Ollama's context window. **The most VRAM-sensitive setting here** — KV cache grows with it, and on 4 GB, raising this pushes more layers to CPU and slows every token. 4096 is the tested ceiling on an RTX 3050. |
+| `input_budget_tokens` | `2800` | < `num_ctx` − 1000 | Cap on system prompt plus history. The gap to `num_ctx` is headroom for the response and for tool results. |
+| `min_recent_messages` | `4` | 2–8 | Floor of recent messages kept even if they blow the budget, so the model always sees the immediate exchange. |
+
+Token counts are estimated as `len(text) // 4` (`context.py:7`) — crude, which is
+why the budget sits well below `num_ctx`.
+
+## `tools`
+
+| Key | Default | Notes |
+|---|---|---|
+| `enabled` | `true` | Off means plain chat with no tool definitions sent. |
+| `allowed_roots` | `[<your home dir>]` | Filesystem sandbox for path-taking tools. **Does not constrain `run_command`** — see [SECURITY.md](SECURITY.md). |
+| `confirm_required` | `["write_file", "open_path", "run_command"]` | Tools that block for explicit approval. Removing an entry makes that tool run unattended; think carefully before shortening this list. |
+| `max_iterations` | `6` | Tool calls per reply before the loop stops. Guards against a small model looping on a failing call. |
+| `command_timeout_sec` | `30` | Kill threshold for `run_command`. |
+| `confirm_timeout_sec` | `120` | How long a confirmation prompt waits before being treated as a denial. |
+
+## `heartbeat`
+
+| Key | Default | Notes |
+|---|---|---|
+| `enabled` | `true` | Disables all proactive behavior. |
+| `tick_seconds` | `20` | Reminder polling interval. Lower means tighter delivery and more wakeups; the tick itself is cheap (no LLM call unless something is due). |
+| `daily_greeting` | `true` | One unprompted greeting per day on first interaction. |
+| `reminder_style` | `"llm"` | `"llm"` phrases reminders through the model; any other value delivers the raw text. `"llm"` costs a generation per reminder. |
+
+## Tuning for different hardware
+
+| Situation | Change |
+|---|---|
+| 8–12 GB VRAM | `num_ctx` → 8192, `input_budget_tokens` → 6000 |
+| 12 GB+ VRAM | Also drop `num_gpu: 0` in `providers.py:96` and set `models.utility` to a dedicated small model |
+| Extraction saving junk | `models.utility` → `qwen2.5:3b-instruct` |
+| Recall feels random | Raise `recall_min_similarity` toward 0.45 |
+| Nothing is ever recalled | Lower it toward 0.30, and confirm `nomic-embed-text` is actually pulled (the memory panel shows an embedding-ready flag) |

@@ -1,0 +1,76 @@
+# Changelog
+
+All notable changes to this project are documented here.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
+the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Project documentation: README, architecture guide, ADRs, configuration
+  reference, security model, and known-issues register
+- Version control with a `.gitignore` that excludes runtime state and personal data
+- Test suite covering config merging, embedding storage, memory recall ranking,
+  context budgeting, and tool path sandboxing
+- CI (ruff, mypy, pytest) and pre-commit hooks
+- `scripts/fetch_assets.py` to fetch the Piper binary and voice model, replacing
+  ~85 MB of vendored binaries
+
+---
+
+## Pillar 3 — Heartbeat — 2026-08-10
+
+Proactive behavior: the agent now acts without being prompted.
+
+### Added
+- 20-second heartbeat tick delivering due reminders (`backend/heartbeat.py`)
+- Reminder store and API (`backend/reminders.py`)
+- `set_reminder`, `list_reminders`, and `cancel_reminder` tools
+- Once-per-day greeting on first interaction
+- `/ws/agent` push channel with an offline outbox, so reminders raised while the
+  window is closed are delivered on reconnect
+- `heartbeat` configuration block
+
+## Pillar 2 — Hands — 2026-08-10
+
+Tool use, with a human in the loop.
+
+### Added
+- Agent loop with multi-iteration tool calling and an NDJSON event stream
+  (`backend/agent_loop.py`)
+- Nine tools spanning filesystem, web, and system access (`backend/tools.py`)
+- Path sandboxing to `tools.allowed_roots`
+- Confirm-before-acting gate for `write_file`, `open_path`, and `run_command`,
+  with Allow/Deny surfaced in the chat
+- Workaround for small qwen models emitting tool JSON as plain text outside the
+  template's `<tool_call>` tags
+
+## Pillar 1 — Soul — 2026-08-10
+
+Identity and long-term memory.
+
+### Added
+- Configuration system with deep-merge over defaults (`backend/config.py`)
+- `LLMProvider` protocol seam with an Ollama implementation (`backend/providers.py`)
+- Three-tier memory — profile, fact, episode — in SQLite with 768-dim embeddings
+  stored as normalized float32 BLOBs (`backend/memory_store.py`)
+- Cosine recall in NumPy, no vector database
+- Background extraction worker that waits for an idle GPU (`backend/memory_worker.py`)
+- Context assembly with memory injection and token budgeting (`backend/context.py`)
+- Memory browser panel in the UI
+
+### Changed
+- Embeddings pinned to CPU with `num_gpu: 0` so the embedding model can never
+  evict the chat model from 4 GB of VRAM
+
+## Initial build — 2026-07-13
+
+### Added
+- FastAPI backend served to a pywebview window on `127.0.0.1:8743`
+- Streaming chat against Ollama
+- Session storage and switching
+- Hardware HUD over `/ws/stats` — GPU, VRAM, RAM, tokens/sec
+- Syntax highlighting and a hand-rolled markdown renderer
+- Local STT (faster-whisper `small.en`, CPU) and TTS (Piper, CPU)
+- Animated avatar synchronized to speech playback

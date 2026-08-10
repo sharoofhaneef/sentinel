@@ -1,0 +1,47 @@
+# Install with:  pre-commit install
+#
+# These hooks are the mechanical backstop for the two things most likely to go
+# wrong in this repo: committing the user's personal data, and committing a
+# large binary asset that should have been fetched instead.
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        # The Piper voice model is 63 MB and piper.exe ~20 MB. Both are
+        # gitignored; this is the second line of defense if that ever slips.
+        args: [--maxkb=500]
+      - id: detect-private-key
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: end-of-file-fixer
+        exclude: ^frontend/vendor/
+      - id: trailing-whitespace
+        exclude: ^frontend/vendor/
+      - id: mixed-line-ending
+        args: [--fix=lf]
+        exclude: ^(frontend/vendor/|.*\.bat$)
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.2
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+        # Scoped to formatted directories; backend/ predates the formatter.
+        # See docs/KNOWN_ISSUES.md#9.
+        files: ^(tests|scripts)/
+
+  - repo: local
+    hooks:
+      - id: no-user-data
+        name: block data/ from being committed
+        # sentinel.db holds real conversations and extracted personal facts,
+        # and config.json embeds absolute home paths. .gitignore already covers
+        # both; this catches an explicit `git add -f`.
+        entry: data/ is user data and must never be committed (see docs/SECURITY.md)
+        language: fail
+        files: ^data/(?!config\.example\.json$)

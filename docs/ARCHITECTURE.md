@@ -1,0 +1,231 @@
+# Architecture
+
+Sentinel is a single Python process that serves a static frontend to a native
+window on `127.0.0.1:8743`. There is no build step, no bundler, and no agent
+framework. This document traces what actually happens when you send a message.
+
+## Process shape
+
+`app.py` starts uvicorn on a daemon thread and hands the URL to pywebview, which
+opens a WebView2 window. The window is a browser; the "desktop app" is that
+browser pointed at localhost.
+
+```mermaid
+flowchart LR
+    subgraph proc["python.exe"]
+        WV["pywebview<br/>WebView2 window"]
+        UV["uvicorn thread<br/>127.0.0.1:8743"]
+    end
+    OLL["ollama.exe<br/>:11434"]
+    WV -->|"HTTP"| UV
+    UV -->|"HTTP"| OLL
+```
+
+Two consequences fall out of this and explain several oddities in the codebase:
+
+1. **The frontend is same-origin with the API**, so there is no CORS layer.
+2. **The window is a WebView2 instance, not Chrome**, and its permission
+   surface is unreliable — `getUserMedia` hangs it outright, which is why
+   microphone capture lives in Python. See
+   [ADR-0005](adr/0005-backend-side-microphone-capture.md).
+
+Router mount order in `backend/server.py:56-67` is load-bearing. `StaticFiles`
+is mounted at `/` as a catch-all, so **every `include_router` call must come
+before it** or the API routes return 404.
+
+## Request lifecycle
+
+```mermaid
+sequenceDiagram
+    participant UI as Frontend
+    participant API as /api/chat
+    participant CTX as context.assemble
+    participant DB as sentinel.db
+    participant LOOP as agent_loop.run
+    participant OLL as Ollama
+    participant W as memory_worker
+
+    UI->>API: POST {model, messages, session_id}
+    API->>CTX: assemble(session_id, messages)
+    CTX->>CTX: drop client system messages
+    CTX->>OLL: embed(last 2 user messages)
+    CTX->>DB: cosine search (fact, episode)
+    DB-->>CTX: top-4 above 0.35
+    CTX-->>API: [system, ...budgeted history]
+    API->>LOOP: run(model, messages)
+    loop up to max_iterations
+        LOOP->>OLL: stream_chat_raw(+ tool definitions)
+        OLL-->>LOOP: text chunks / tool_calls
+        LOOP-->>UI: NDJSON events
+    end
+    LOOP-->>W: enqueue session
+    W->>W: wait for idle GPU (3s debounce)
+    W->>OLL: extraction pass (JSON schema)
+    W->>DB: insert deduped memories
+```
+
+The response is `application/x-ndjson` — one JSON object per line, four event
+types: `text`, `tool_start`, `confirm`, `tool_end`. Streaming NDJSON rather than
+SSE keeps the client parser to a `split("\n")` and avoids SSE's field encoding.
+
+## Context assembly
+
+`backend/context.py` builds every prompt from scratch on each turn. The system
+prompt is **server-owned**: `context.py:41` filters out any `system` message the
+client sent, so the frontend cannot alter the persona or smuggle in
+instructions.
+
+The assembled system prompt is up to four blocks:
+
+1. Persona, with `{agent_name}` substituted and the current local time appended.
+2. A tool-availability preamble, if tools are enabled.
+3. `## What you know about the user` — **all** active `profile` memories, always.
+4. `## Relevant memories from past conversations` — `fact` and `episode`
+   memories retrieved by similarity for this turn.
+
+Profile memories are unconditional because they are few and identity-defining
+("the user's name is X"). Facts and episodes are retrieved because there may
+eventually be thousands.
+
+History is then truncated backwards against `input_budget_tokens` minus the
+system prompt's cost, with `min_recent_messages` as a floor that overrides the
+budget. Token estimation is `len(text) // 4` — deliberately crude, because the
+budget already carries a wide safety margin below `num_ctx`.
+
+If anything was dropped, the session's rolling episode summary is appended under
+`## Earlier in this conversation (summarized)`, so truncation degrades into
+compression rather than amnesia.
+
+## Memory
+
+Three kinds, in one table (`memories` in `sentinel.db`):
+
+| Kind | Written by | Recall |
+|---|---|---|
+| `profile` | Extraction worker, `remember` tool, or the user via the UI | Always injected |
+| `fact` | Same | Similarity search |
+| `episode` | Rolling per-session summarizer | Similarity search (own session's episode excluded) |
+
+Embeddings are 768-dim `nomic-embed-text` vectors, L2-normalized at write time
+by `pack()` and stored as raw float32 BLOBs. Because they are pre-normalized,
+cosine similarity is a plain dot product, and the entire search is:
+
+```python
+matrix = np.stack([unpack(r["embedding"]) for r in rows])
+sims = matrix @ query
+order = np.argsort(sims)[::-1][:top_k]
+```
+
+There is no vector database and no index. At the scale a personal agent reaches,
+a full scan is microseconds. See [ADR-0001](adr/0001-sqlite-numpy-over-vector-db.md).
+
+### Background extraction
+
+`memory_worker.py` is an asyncio queue consumer, not a request-path step. After
+a turn completes the session id is enqueued; the worker waits 3 seconds
+(debounce, so a fast back-and-forth doesn't trigger repeated passes) and then
+blocks until `generation_state.busy` is `False`.
+
+That idle-wait is the important part. On a 4 GB card the extraction pass and the
+chat response would otherwise contend for the same weights, and the user would
+feel it as a stutter in the reply they are actively reading.
+
+Extraction runs a constrained-JSON completion against the utility model, then
+deduplicates: each candidate is embedded and compared against the most similar
+existing memory of the same kind. Above `dedupe_similarity` (0.90) the existing
+row is updated instead of a new one being inserted. `memory_state` tracks
+`extracted_upto` and `summarized_upto` message offsets per session so work is
+never repeated.
+
+## Tool loop
+
+```mermaid
+sequenceDiagram
+    participant M as Model
+    participant L as agent_loop
+    participant UI as Frontend
+    participant T as tools.execute
+
+    M-->>L: tool_call(write_file, {...})
+    L-->>UI: {"t":"tool_start"}
+    alt name in confirm_required
+        L->>L: create_confirmation() → asyncio.Event
+        L-->>UI: {"t":"confirm", confirm_id}
+        UI-->>UI: render Allow / Deny
+        UI->>L: POST /api/tools/confirm
+        L->>L: event.set()
+    end
+    alt approved
+        L->>T: execute(name, args)
+        T-->>L: result
+        L-->>UI: {"t":"tool_end","status":"ok"}
+    else denied
+        L-->>UI: {"t":"tool_end","status":"denied"}
+        L->>M: "The user DENIED this action. Do not retry it."
+    end
+```
+
+The confirmation gate is a real `asyncio.Event` awaited inside the generator, so
+the loop genuinely suspends mid-stream while the buttons sit in the chat. A
+denial is fed back to the model as a tool message that explicitly instructs it
+not to retry — without that, small models loop on the refused call.
+
+### The bare-JSON workaround
+
+`qwen2.5-coder:7b` intermittently emits tool calls as plain text instead of
+inside the template's `<tool_call>` tags, which means Ollama never parses them
+into `message.tool_calls` and the user sees raw JSON in the chat.
+
+`agent_loop.py:12-40` handles this by withholding the first `HOLD_LIMIT` (40)
+characters of each reply. If the text starts with anything other than `{`, `<`,
+or a backtick, it is immediately released and streamed normally — the common
+case costs nothing perceptible. Otherwise the reply is buffered to completion
+and reparsed as a tool call, falling back to plain text if that fails.
+
+This is a workaround for a model quirk, not a design feature, and it should be
+deletable once local models handle tool templates reliably.
+
+## Voice
+
+| | STT | TTS |
+|---|---|---|
+| Engine | faster-whisper `small.en` | Piper (`en_US-lessac-medium`) |
+| Device | CPU, `int8`, 4 threads | CPU subprocess |
+| Capture/playback | `sounddevice` (PortAudio) in Python | `sounddevice` output stream |
+| Trigger | `POST /api/stt/start` → `/stop` | `POST /api/tts` |
+
+Both are CPU-only by policy: the GPU belongs to Ollama.
+
+TTS playback holds **one output stream open for the whole session**, opened at
+the device's own native sample rate, with Piper's 22050 Hz output resampled in
+NumPy via `np.interp`. This is deliberate — trusting the MME backend to resample
+produced audio played at roughly 2× speed. Idle frames carry an inaudible noise
+floor so Bluetooth sinks don't drop to standby between sentences
+(`backend/tts.py:20-31`).
+
+`synthesize_and_play` blocks for the playback duration, which is what gives the
+frontend avatar an accurate "talking" window without a separate timing channel.
+
+## Heartbeat
+
+A 20-second tick (`backend/heartbeat.py`) that fires due reminders and composes
+a once-per-day greeting, pushed to the client over `/ws/agent`. Messages
+generated while no client is connected go to an outbox and are delivered on
+reconnect, so closing the window doesn't silently drop a reminder.
+
+## Data
+
+Everything lives in one SQLite file, `data/sentinel.db`:
+
+| Table | Owner | Contents |
+|---|---|---|
+| `sessions` | `sessions_store.py` | Chat transcripts as JSON |
+| `memories` | `memory_store.py` | Three-tier memory + embeddings |
+| `memory_state` | `memory_store.py` | Per-session extraction watermarks |
+| `reminders` | `reminders.py` | Pending and fired reminders |
+
+`data/config.json` holds user configuration, deep-merged over `DEFAULTS` in
+`backend/config.py` at startup and cached in-process.
+
+**Neither file is in version control.** `sentinel.db` contains real personal
+data by design.
