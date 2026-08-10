@@ -11,8 +11,12 @@ pulse. No API keys, no cloud round-trips, no telemetry — the model, the
 embeddings, the speech recognition, and the speech synthesis all run locally
 against [Ollama](https://ollama.com). Your conversations never leave the machine.
 
-<!-- SCREENSHOT: replace with a capture of the app window. -->
-<!-- ![Sentinel](docs/images/screenshot.png) -->
+![Sentinel](docs/images/screenshot.jpg)
+
+*Sentinel greeting the user unprompted (the daily heartbeat), answering, and —
+in the right-hand panel — a profile memory it extracted from the conversation on
+its own, in the background, while the GPU was idle. The HUD along the top tracks
+VRAM and tokens/sec live.*
 
 ---
 
