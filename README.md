@@ -2,7 +2,7 @@
 
 **A personal AI agent that runs entirely on your own machine — and fits in 4 GB of VRAM.**
 
-[![CI](https://github.com/sharoofhaneef/local-ai-chat/actions/workflows/ci.yml/badge.svg)](https://github.com/sharoofhaneef/local-ai-chat/actions/workflows/ci.yml)
+[![CI](https://github.com/sharoofhaneef/sentinel/actions/workflows/ci.yml/badge.svg)](https://github.com/sharoofhaneef/sentinel/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/)
 
@@ -67,8 +67,8 @@ ollama pull qwen2.5-coder:7b
 ollama pull nomic-embed-text
 
 # 2. Set up the environment
-git clone https://github.com/sharoofhaneef/local-ai-chat.git
-cd local-ai-chat
+git clone https://github.com/sharoofhaneef/sentinel.git
+cd sentinel
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
