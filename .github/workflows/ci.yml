@@ -25,15 +25,21 @@ jobs:
           python-version: "3.12"
           cache: pip
 
+      # sounddevice dlopens this at import, and backend/mic.py imports it at
+      # module scope. Cheap; the heavy audio stack still stays out.
+      - name: Install system libraries
+        run: sudo apt-get update && sudo apt-get install -y libportaudio2
+
       # The test suite deliberately needs no GPU, no network, and no Ollama, so
       # only the dev tools and the few runtime imports the tests touch are
       # installed. Pulling the full requirements.txt would drag in
-      # faster-whisper, ctranslate2, and onnxruntime for no benefit.
+      # faster-whisper, ctranslate2, and onnxruntime for no benefit -- which is
+      # also why wake_word imports stt lazily rather than at module scope.
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
-          pip install fastapi httpx numpy pydantic
+          pip install fastapi httpx numpy pydantic sounddevice
 
       - name: Lint
         run: ruff check .

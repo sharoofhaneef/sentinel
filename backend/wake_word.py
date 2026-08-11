@@ -26,7 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
-from backend import config, mic, presence, stt
+from backend import config, mic, presence
 
 MODEL_DIR = Path(__file__).resolve().parent.parent / "data" / "models" / "wakeword"
 MEL_MODEL = MODEL_DIR / "melspectrogram.onnx"
@@ -201,9 +201,15 @@ def _on_wake(detector: Detector) -> None:
         _publish({"type": "wake", "phase": "cancelled"})
         return
 
+    # Imported here, not at module scope: `stt` pulls in faster_whisper and
+    # ctranslate2, and importing the detector should not drag a 500 MB speech
+    # model's machinery in with it.
+    #
     # First wake of the session pays for loading Whisper (a few seconds); every
     # one after that is warm. Pre-loading it at startup would charge that cost
     # to users who never say the word.
+    from backend import stt
+
     text = stt.transcribe(audio)
     _drain()  # audio queued during transcription is stale; scoring it wastes work
     if not text:
