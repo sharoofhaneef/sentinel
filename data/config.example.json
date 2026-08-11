@@ -39,5 +39,11 @@
     "tick_seconds": 20,
     "daily_greeting": true,
     "reminder_style": "llm"
+  },
+  "tray": {
+    "enabled": true,
+    "minimize_to_tray": true,
+    "notifications": true,
+    "notification_seconds": 10
   }
 }

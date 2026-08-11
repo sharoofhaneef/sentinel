@@ -8,6 +8,15 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
 ## [Unreleased]
 
 ### Added
+- **Tray presence.** Closing the window now hides Sentinel to the notification
+  area instead of quitting, so the heartbeat keeps running and reminders have
+  somewhere to land. Reminders and greetings that fire while the window is
+  hidden or minimized raise a native Windows notification; clicking it — or
+  double-clicking the tray icon — brings the window back, and the message is
+  waiting in the chat either way. Right-click the icon for Open and Quit.
+  No new dependency: the icon is a WinForms `NotifyIcon` on the pythonnet
+  runtime pywebview already uses, drawn at startup rather than shipped as an
+  asset. Set `tray.enabled` to `false` for the old close-quits behavior
 - **Tiered brain (pillar 4), opt-in.** An "Auto (routed)" entry in the model
   dropdown classifies each turn and answers trivial ones on a ~1.5B model pinned
   to the CPU with `num_gpu: 0`, leaving the GPU to the 7B. Cheap heuristics

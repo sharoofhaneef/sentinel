@@ -3,7 +3,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
-from backend import config, memory_store, reminders
+from backend import config, memory_store, presence, reminders
 from backend.providers import generation_state, get_provider
 
 router = APIRouter()
@@ -14,6 +14,12 @@ OUTBOX_CAP = 20
 
 
 async def broadcast(payload: dict):
+    # A connected client is not the same as a watching user: hiding the window
+    # to the tray leaves this socket open, so the message would render into a
+    # window nobody can see. presence knows the difference and raises a native
+    # notification instead - the message is still delivered to the chat either
+    # way, so the notification is a nudge, not the only copy.
+    presence.notify_if_away(config.cfg()["agent_name"], payload.get("text", ""))
     if not _clients:
         _outbox.append(payload)
         del _outbox[:-OUTBOX_CAP]

@@ -67,6 +67,15 @@ DEFAULTS = {
         "daily_greeting": True,
         "reminder_style": "llm",
     },
+    # The tray is what makes the heartbeat worth having: a reminder that fires
+    # while the window is closed has somewhere to land. Turning `enabled` off
+    # restores the plain behaviour where closing the window quits the app.
+    "tray": {
+        "enabled": True,
+        "minimize_to_tray": True,
+        "notifications": True,
+        "notification_seconds": 10,
+    },
 }
 
 router = APIRouter()

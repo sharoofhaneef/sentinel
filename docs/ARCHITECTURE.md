@@ -8,17 +8,20 @@ framework. This document traces what actually happens when you send a message.
 
 `app.py` starts uvicorn on a daemon thread and hands the URL to pywebview, which
 opens a WebView2 window. The window is a browser; the "desktop app" is that
-browser pointed at localhost.
+browser pointed at localhost. A third thread owns the tray icon.
 
 ```mermaid
 flowchart LR
     subgraph proc["python.exe"]
         WV["pywebview<br/>WebView2 window"]
         UV["uvicorn thread<br/>127.0.0.1:8743"]
+        TR["tray thread (STA)<br/>NotifyIcon"]
     end
     OLL["ollama.exe<br/>:11434"]
     WV -->|"HTTP"| UV
     UV -->|"HTTP"| OLL
+    TR -->|"show / hide / destroy"| WV
+    UV -.->|"presence.notify_if_away"| TR
 ```
 
 Two consequences fall out of this and explain several oddities in the codebase:
@@ -243,6 +246,29 @@ A 20-second tick (`backend/heartbeat.py`) that fires due reminders and composes
 a once-per-day greeting, pushed to the client over `/ws/agent`. Messages
 generated while no client is connected go to an outbox and are delivered on
 reconnect, so closing the window doesn't silently drop a reminder.
+
+## Tray presence
+
+`backend/tray.py` puts a `System.Windows.Forms.NotifyIcon` in the notification
+area, so the process survives closing the window and the heartbeat has somewhere
+to deliver. It needs no new dependency: pywebview's Windows backend is already
+WinForms-on-pythonnet, and Windows 10/11 render its balloon tips as native
+toasts. The icon is drawn at runtime by `_draw_icon`, so no binary asset is
+committed. It runs its own STA thread and message pump —
+[ADR-0007](adr/0007-tray-on-its-own-message-pump.md) explains why it does not
+borrow pywebview's.
+
+`backend/presence.py` is the seam between the two. A connected `/ws/agent`
+socket is **not** evidence anyone is watching: hiding a pywebview window does
+not unload the page, so the socket stays open and a reminder would render into
+a window nobody can see. presence holds that state separately, and `broadcast`
+asks it — not the client set — whether to raise a notification. Nothing in
+`backend/` imports the tray, so presence stays inert (window present, no
+notifier) under pytest and the headless demo server.
+
+The `closing` hook that turns the window's X into a hide is installed only after
+the icon is confirmed on screen. If the tray fails to start, close still quits —
+the alternative is a window that cannot be closed and no icon to quit from.
 
 ## Data
 

@@ -1,0 +1,74 @@
+"""Whether anyone is actually looking at the window, and how to reach them if not.
+
+The heartbeat can fire a proactive message at any time, including while the
+window is hidden in the tray. `heartbeat._clients` cannot answer "is anyone
+watching?" - hiding a pywebview window does not unload the page, so the agent
+WebSocket stays connected and the message would render into a window nobody can
+see. This module holds that answer separately.
+
+It is also the seam the tray registers its notifier on. Nothing here imports
+the tray, and both halves are inert until something registers: a headless run
+(the test suite, the demo server used for screenshots) reports the window as
+present and delivers no notifications, which is the correct behaviour when
+there is no window at all.
+"""
+
+import threading
+from collections.abc import Callable
+
+from backend import config
+
+# Longer than this and Windows truncates the toast anyway; cutting it here means
+# the ellipsis lands on a word boundary instead of mid-sentence.
+NOTIFY_MAX_CHARS = 180
+
+_lock = threading.Lock()
+_window_away = False
+_notifier: Callable[[str, str], None] | None = None
+
+
+def set_window_away(away: bool) -> None:
+    """Record that the window is hidden or minimized (`True`) or on screen again."""
+    global _window_away
+    with _lock:
+        _window_away = away
+
+
+def window_away() -> bool:
+    return _window_away
+
+
+def register_notifier(notifier: Callable[[str, str], None] | None) -> None:
+    """Install (or clear) the function that raises a native notification."""
+    global _notifier
+    with _lock:
+        _notifier = notifier
+
+
+def summarize(text: str, limit: int = NOTIFY_MAX_CHARS) -> str:
+    """Collapse a reply to one notification-sized line."""
+    flat = " ".join(text.split())
+    if len(flat) <= limit:
+        return flat
+    cut = flat.rfind(" ", 0, limit)
+    return flat[: cut if cut > 0 else limit].rstrip() + "…"
+
+
+def notify_if_away(title: str, text: str) -> bool:
+    """Raise a native notification iff the user cannot currently see the window.
+
+    Returns whether one was delivered, so callers can log the difference between
+    "not needed" and "no notifier available".
+    """
+    with _lock:
+        notifier = _notifier
+    if notifier is None or not _window_away:
+        return False
+    if not config.cfg()["tray"]["notifications"]:
+        return False
+    try:
+        notifier(title, summarize(text))
+    except Exception as exc:  # a failed toast must never take down the heartbeat
+        print(f"[presence] notification failed: {exc}")
+        return False
+    return True

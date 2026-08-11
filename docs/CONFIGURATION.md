@@ -91,6 +91,18 @@ Every router failure — timeout, missing model, malformed JSON — routes to
 | `daily_greeting` | `true` | One unprompted greeting per day on first interaction. |
 | `reminder_style` | `"llm"` | `"llm"` phrases reminders through the model; any other value delivers the raw text. `"llm"` costs a generation per reminder. |
 
+## `tray`
+
+Windows only. Everything here degrades to a no-op elsewhere, or on any machine
+where the WinForms tray icon fails to appear.
+
+| Key | Default | Notes |
+|---|---|---|
+| `enabled` | `true` | The tray icon, and with it the ability to keep running without a window. `false` restores the pre-tray behavior: closing the window quits the app. |
+| `minimize_to_tray` | `true` | Sends the window's close button to hide instead of quit. `false` keeps the icon and its notifications but lets close quit; quit is then also available from the tray menu. Ignored when `enabled` is `false`. |
+| `notifications` | `true` | Whether proactive messages raise a Windows notification while the window is hidden or minimized. They are never raised while the window is on screen — the message is already visible in the chat. |
+| `notification_seconds` | `10` | Requested notification lifetime. Windows 10/11 render these as toasts and apply their own timing, so treat this as a hint rather than a guarantee. |
+
 ## Tuning for different hardware
 
 | Situation | Change |

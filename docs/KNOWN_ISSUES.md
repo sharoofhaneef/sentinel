@@ -25,12 +25,18 @@ explicit rather than accidental.
 
 ## 2. Windows-only
 
-**Severity: Low (by design)** · `tts.py`, `run.bat`, `tools.py`
+**Severity: Low (by design)** · `tts.py`, `run.bat`, `tools.py`, `tray.py`
 
 `piper.exe`, `os.startfile`, PowerShell in `run_command`, WebView2, and the MME
 audio path all assume Windows. The FastAPI core is portable; the shell around it
 is not. Stated in the README rather than treated as a defect, but it is the main
 barrier to anyone else running the project.
+
+`tray.py` is the sharpest case: WinForms via pythonnet, with no fallback at all
+on another platform — the app just runs without a tray. `presence.py` exists
+partly so that stays contained; a port registers a different notifier there and
+nothing else changes. See
+[ADR-0007](adr/0007-tray-on-its-own-message-pump.md).
 
 ---
 
