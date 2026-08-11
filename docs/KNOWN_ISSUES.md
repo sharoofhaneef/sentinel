@@ -34,6 +34,21 @@ barrier to anyone else running the project.
 
 ---
 
+## 3. `/api/chat`'s routing wiring is verified by live test only
+
+**Severity: Low** · `backend/server.py`
+
+`server.py` runs `init_db()` at module scope, so importing it from a test would
+touch the real `data/sentinel.db` — which the suite forbids. The auto-resolve
+step and the small-tier answer-time fallback therefore have no unit tests; they
+were exercised against a live demo server on a throwaway data dir instead.
+
+*Fix:* move `init_db()` into the lifespan handler so `TestClient` can import
+the app against a patched `config.DB_PATH`, then cover the routing wiring
+properly.
+
+---
+
 ## Fixed
 
 ### ✅ `DB_PATH` was defined three times

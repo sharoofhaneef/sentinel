@@ -22,6 +22,11 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
   scrollable monospace block, instead of an 80-character summary
 
 ### Fixed
+- Enabling routing without pulling the router model no longer kills the stream
+  on small-tier turns: if the small tier fails before producing any text, the
+  answer fails up to `chat_default` inside the same response (found by live
+  test — the heuristics route "hi" to the small tier without ever touching the
+  model, so a missing model only surfaces at answer time)
 - `web_search` now says "Search page could not be parsed" when a 200 response
   yields zero results and does not look like a genuine empty-results page, so a
   DuckDuckGo markup change is visible instead of reading as "No results."

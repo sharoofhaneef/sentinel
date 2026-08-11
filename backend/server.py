@@ -71,15 +71,27 @@ async def chat(req: ChatRequest):
         routed = False
 
     async def events():
+        options = {"num_ctx": config.cfg()["context"]["num_ctx"]}
         if routed:
             yield json.dumps({"t": "route", "model": model, "tier": tier}) + "\n"
-        async for event in agent_loop.run(
-            model,
-            messages,
-            options={"num_ctx": config.cfg()["context"]["num_ctx"]},
-            with_tools=(tier == "big"),
-        ):
-            yield json.dumps(event) + "\n"
+        streamed_text = False
+        try:
+            async for event in agent_loop.run(model, messages, options, with_tools=(tier == "big")):
+                streamed_text = streamed_text or event.get("t") == "text"
+                yield json.dumps(event) + "\n"
+        except Exception:
+            # Fail up at answer time, not just at routing time. The heuristics
+            # route "hi" to the small tier without ever touching the model, so a
+            # missing router model surfaces here as a dead stream (found in a
+            # live test: the small tier crashed mid-response when the model was
+            # not pulled). Only retry when small produced nothing - after text
+            # has streamed, a silent model swap would splice two half-answers.
+            if tier != "small" or streamed_text:
+                raise
+            fallback = config.cfg()["models"]["chat_default"]
+            yield json.dumps({"t": "route", "model": fallback, "tier": "big"}) + "\n"
+            async for event in agent_loop.run(fallback, messages, options, with_tools=True):
+                yield json.dumps(event) + "\n"
 
     return StreamingResponse(
         events(), media_type="application/x-ndjson", headers={"X-Recalled": str(recalled)}
