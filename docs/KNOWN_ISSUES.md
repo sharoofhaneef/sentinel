@@ -57,6 +57,30 @@ properly.
 
 ## Fixed
 
+### ✅ CI had never passed, and the test step had never run
+*Was: unreported* · `.github/workflows/ci.yml`, `pyproject.toml`
+
+Every run of the workflow since it was added failed, for two reasons that both
+came down to checking a Windows-only application on `ubuntu-latest`:
+
+- `mypy` inferred the platform from the host, so on Linux it could not see
+  `os.startfile` and reported two errors in `tools.py` — while the identical
+  command passed on the dev machine. `[tool.mypy] platform = "win32"` now pins
+  it to the platform the app actually runs on.
+- `sounddevice` dlopens `libportaudio2` at import, which the runner image does
+  not ship, so `stt`, `tts`, and `server` failed the import smoke test for a
+  reason unrelated to the code. The job now installs it.
+
+The mypy failure was the damaging one. The job's steps run under `bash -e`, so
+it died before `pytest` and **the suite had never executed in CI at all** — the
+"93 tests" this repo advertises were only ever run locally. `Tests` now carries
+`if: always()`, so a lint or type failure can no longer hide whether the suite
+passed.
+
+The lesson generalizes past this repo: a red build nobody reads is worth less
+than no build, because it also launders every claim made about it. Two entries
+below assert that CI "gates" something. They are true now.
+
 ### ✅ `DB_PATH` was defined three times
 *Was: Low* · `backend/config.py`, `memory_store.py`, `reminders.py`, `sessions_store.py`
 

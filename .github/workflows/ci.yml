@@ -44,7 +44,11 @@ jobs:
       - name: Types
         run: mypy
 
+      # `if: always()` so a lint or type failure can never again hide whether
+      # the suite passed. That is exactly how a broken mypy invocation kept the
+      # tests from running at all, silently, for every run of this workflow.
       - name: Tests
+        if: always()
         run: pytest
 
   hooks:
@@ -79,6 +83,12 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+
+      # sounddevice dlopens libportaudio2 at import, and the runner image does
+      # not ship it -- so stt, tts, and server (which imports both) failed here
+      # for reasons that had nothing to do with the code under test.
+      - name: Install system libraries
+        run: sudo apt-get update && sudo apt-get install -y libportaudio2
 
       - name: Install runtime dependencies
         run: |

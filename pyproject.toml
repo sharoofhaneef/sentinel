@@ -35,6 +35,12 @@ quote-style = "double"
 python_version = "3.12"
 files = ["backend", "app.py", "scripts"]
 exclude = ["venv", "backend/bin"]
+# Check as Windows regardless of the host. Sentinel only runs on Windows, and
+# without this mypy infers the platform from wherever it happens to run -- so
+# CI on ubuntu could not see os.startfile and failed on `tools.py` while the
+# same command passed on the dev machine. Six CI runs died here before anyone
+# noticed, taking the test step down with them.
+platform = "win32"
 # Deliberately permissive to start. The codebase was written without a type
 # checker, so strict mode would produce noise that drowns real findings.
 # Tighten incrementally: ignore_missing_imports is the first thing to drop
