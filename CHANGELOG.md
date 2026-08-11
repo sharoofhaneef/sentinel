@@ -8,6 +8,13 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
 ## [Unreleased]
 
 ### Added
+- **Tiered brain (pillar 4), opt-in.** An "Auto (routed)" entry in the model
+  dropdown classifies each turn and answers trivial ones on a ~1.5B model pinned
+  to the CPU with `num_gpu: 0`, leaving the GPU to the 7B. Cheap heuristics
+  handle the obvious cases before any model runs, tools stay disabled on the
+  small tier, and every router failure — timeout, missing model, bad JSON —
+  falls up to the 7B. A muted badge above the reply says which brain answered.
+  Enable with `routing.enabled`; an explicitly picked model is never routed
 - Obviously destructive PowerShell (drive-root deletes, disk formatting,
   shadow-copy destruction, download-and-execute, ...) is now refused outright by
   a denylist tripwire, before the confirmation prompt is ever shown

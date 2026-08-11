@@ -40,15 +40,18 @@ def _parse_text_tool_call(text: str) -> dict | None:
     return {"function": {"name": name, "arguments": args}}
 
 
-async def run(model: str, messages: list[dict], options: dict | None = None):
+async def run(model: str, messages: list[dict], options: dict | None = None, with_tools: bool = True):
     """Drive the model with tools, yielding NDJSON-able events:
     {"t":"text","d":...} {"t":"tool_start",...} {"t":"confirm",...} {"t":"tool_end",...}
+
+    `with_tools=False` is the small routing tier: a 1.5B is not reliable at tool
+    calling, and anything tool-shaped is routed to the 7B before it gets here.
     """
     conf = config.cfg()
     tconf = conf["tools"]
     provider = get_provider()
 
-    if not tconf["enabled"]:
+    if not (tconf["enabled"] and with_tools):
         async for text in provider.stream_chat(model, messages, options):
             yield {"t": "text", "d": text}
         return

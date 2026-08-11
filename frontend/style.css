@@ -451,6 +451,13 @@ footer {
   padding: 0 4px;
 }
 
+.route-badge {
+  align-self: flex-start;
+  color: var(--muted);
+  font-size: 11px;
+  padding: 0 4px;
+}
+
 .tool-card {
   align-self: flex-start;
   max-width: 75%;

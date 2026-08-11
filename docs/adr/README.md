@@ -14,3 +14,4 @@ usually a preference in disguise.
 | [0003](0003-ollama-only-behind-a-provider-protocol.md) | Ollama-only behind an unused provider protocol | Accepted |
 | [0004](0004-cpu-pinned-embeddings-and-stt.md) | Embeddings, STT, and TTS pinned to CPU | Accepted |
 | [0005](0005-backend-side-microphone-capture.md) | Microphone captured in Python, not the browser | Accepted |
+| [0006](0006-cpu-resident-router.md) | The routing model lives on the CPU, and routing fails upward | Accepted |

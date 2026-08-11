@@ -17,6 +17,7 @@ from backend import (
     memory_store,
     memory_worker,
     reminders,
+    routing,
     sessions_store,
     stt,
     tools,
@@ -57,9 +58,26 @@ async def list_models():
 async def chat(req: ChatRequest):
     messages, recalled = await context.assemble(req.session_id, req.messages)
 
+    if req.model == routing.AUTO:
+        last_user = next(
+            (str(m.get("content", "")) for m in reversed(req.messages) if m.get("role") == "user"),
+            "",
+        )
+        model, tier = await routing.resolve(last_user)
+        routed = True
+    else:
+        # An explicit model pick is never second-guessed.
+        model, tier = req.model, "big"
+        routed = False
+
     async def events():
+        if routed:
+            yield json.dumps({"t": "route", "model": model, "tier": tier}) + "\n"
         async for event in agent_loop.run(
-            req.model, messages, options={"num_ctx": config.cfg()["context"]["num_ctx"]}
+            model,
+            messages,
+            options={"num_ctx": config.cfg()["context"]["num_ctx"]},
+            with_tools=(tier == "big"),
         ):
             yield json.dumps(event) + "\n"
 

@@ -27,7 +27,13 @@ itself is gitignored, because `tools.allowed_roots` contains your home path.
 |---|---|---|
 | `chat_default` | `"qwen2.5-coder:7b"` | The conversational model. On 4 GB VRAM a 7B at Q4 is the ceiling and already splits ~60/40 to CPU. |
 | `utility` | `"qwen2.5-coder:7b"` | Used for memory extraction and summarization. **Intentionally the same as `chat_default`** so no model swap occurs. If extraction quality is poor, `qwen2.5:3b-instruct` is the known fallback — it follows JSON schemas more reliably than a coder-tuned model, at the cost of a swap on every extraction. |
+| `router` | `"qwen2.5:1.5b-instruct"` | The classifier behind "Auto", and the model that answers `small` turns. Always runs with `num_gpu: 0` (~1 GB of system RAM, no VRAM). Unused until `routing.enabled` is `true`. |
 | `embedding` | `"nomic-embed-text"` | 768 dimensions. **Changing this invalidates every stored embedding** — existing memories keep their old vectors and will compare nonsensically against new ones. Delete and re-extract if you change it. |
+
+Once the router model is pulled, setting `utility` to it is the recommended
+follow-up: memory extraction and LLM-phrased reminders then run on the CPU and
+stop competing for the GPU at all. It is not the default because it would
+silently break extraction for anyone who has not pulled that model.
 
 ## `memory`
 
@@ -61,6 +67,20 @@ why the budget sits well below `num_ctx`.
 | `max_iterations` | `6` | Tool calls per reply before the loop stops. Guards against a small model looping on a failing call. |
 | `command_timeout_sec` | `30` | Kill threshold for `run_command`. |
 | `confirm_timeout_sec` | `120` | How long a confirmation prompt waits before being treated as a denial. |
+
+## `routing`
+
+Only consulted when the model dropdown is set to **Auto (routed)**; an explicit
+model pick bypasses routing entirely. See
+[ADR-0006](adr/0006-cpu-resident-router.md).
+
+| Key | Default | Safe range | Notes |
+|---|---|---|---|
+| `enabled` | `false` | | Opt-in. While `false`, "Auto" resolves straight to `models.chat_default` and no router call is ever made — so leaving it off costs nothing if you have not pulled `models.router`. |
+| `router_timeout_sec` | `4` | 2–10 | How long the router gets before the turn falls up to the 7B. The router runs on the CPU, so this is generous by design; lowering it below ~2 s starts timing out legitimate classifications on a busy machine. |
+
+Every router failure — timeout, missing model, malformed JSON — routes to
+`chat_default`. Routing can cost latency; it can never cost answer quality.
 
 ## `heartbeat`
 

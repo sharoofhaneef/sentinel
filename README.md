@@ -71,6 +71,9 @@ HUD simply reports `VRAM n/a`.
 ollama pull qwen2.5-coder:7b
 ollama pull nomic-embed-text
 
+# Optional: the CPU-pinned router for "Auto" model routing (~1 GB)
+ollama pull qwen2.5:1.5b-instruct
+
 # 2. Set up the environment
 git clone https://github.com/sharoofhaneef/sentinel.git
 cd sentinel
@@ -121,14 +124,18 @@ reasoning behind each choice recorded as [ADRs](docs/adr/).
 
 ## Project status
 
-Sentinel is being built in four pillars. Three have landed:
+Sentinel is being built in four pillars. All four have landed:
 
 | Pillar | Status | What it means |
 |---|---|---|
 | **Soul** — identity + memory | ✅ Shipped | Config system, provider seam, 3-tier memory, background extraction, memory panel |
 | **Hands** — tool use | ✅ Shipped | 12 tools, path sandboxing, confirm-before-acting gate, multi-iteration loop |
 | **Heartbeat** — proactive life | ✅ Shipped | Scheduler, reminders, daily greeting, offline outbox |
-| **Tiered brain** — model routing | 🔜 Planned | Small resident router model (1.5–3B), 7B for reasoning, cloud escalation |
+| **Tiered brain** — model routing | ✅ Shipped (opt-in) | CPU-pinned 1.5B router answering trivial turns, 7B for everything else, failing up on any doubt |
+
+Routing is off by default (`routing.enabled`) and only applies when you pick
+**Auto** in the model dropdown — an explicit model choice is never second-guessed.
+See [ADR-0006](docs/adr/0006-cpu-resident-router.md).
 
 The cloud escalation path is deliberately built-but-unplugged: `providers.py`
 defines an `LLMProvider` protocol and `get_provider()` raises for anything other

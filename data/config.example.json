@@ -6,7 +6,12 @@
   "models": {
     "chat_default": "qwen2.5-coder:7b",
     "utility": "qwen2.5-coder:7b",
+    "router": "qwen2.5:1.5b-instruct",
     "embedding": "nomic-embed-text"
+  },
+  "routing": {
+    "enabled": false,
+    "router_timeout_sec": 4
   },
   "memory": {
     "enabled": true,

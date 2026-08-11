@@ -25,7 +25,15 @@ DEFAULTS = {
     "models": {
         "chat_default": "qwen2.5-coder:7b",
         "utility": "qwen2.5-coder:7b",
+        "router": "qwen2.5:1.5b-instruct",
         "embedding": "nomic-embed-text",
+    },
+    # Opt-in: "Auto" resolves straight to models.chat_default until this is
+    # enabled, so nobody who has not pulled the router model pays for a failed
+    # call on every turn.
+    "routing": {
+        "enabled": False,
+        "router_timeout_sec": 4,
     },
     "memory": {
         "enabled": True,

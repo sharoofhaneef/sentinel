@@ -52,7 +52,12 @@ sequenceDiagram
     CTX->>DB: cosine search (fact, episode)
     DB-->>CTX: top-4 above 0.35
     CTX-->>API: [system, ...budgeted history]
-    API->>LOOP: run(model, messages)
+    opt model == "auto"
+        API->>OLL: router classify (CPU, num_gpu 0)
+        OLL-->>API: {"route": "small" | "big"}
+        API-->>UI: {"t":"route"}
+    end
+    API->>LOOP: run(model, messages, with_tools)
     loop up to max_iterations
         LOOP->>OLL: stream_chat_raw(+ tool definitions)
         OLL-->>LOOP: text chunks / tool_calls
@@ -64,9 +69,24 @@ sequenceDiagram
     W->>DB: insert deduped memories
 ```
 
-The response is `application/x-ndjson` — one JSON object per line, four event
-types: `text`, `tool_start`, `confirm`, `tool_end`. Streaming NDJSON rather than
-SSE keeps the client parser to a `split("\n")` and avoids SSE's field encoding.
+The response is `application/x-ndjson` — one JSON object per line, five event
+types: `route`, `text`, `tool_start`, `confirm`, `tool_end`. Streaming NDJSON
+rather than SSE keeps the client parser to a `split("\n")` and avoids SSE's field
+encoding.
+
+### Auto routing
+
+When the model dropdown is set to **Auto**, `backend/routing.py` resolves it to a
+concrete model before the loop starts. Cheap heuristics decide the obvious cases
+(code fences, links, paths, long messages, and tool-intent words go big; bare
+greetings go small); only the ambiguous middle costs a classification call to a
+~1.5B model pinned to the CPU with `num_gpu: 0`. `small` turns are answered by
+that same model with tools disabled; `big` is the ordinary 7B path.
+
+Every router failure — timeout, missing model, bad JSON — routes to
+`chat_default`, and an explicitly picked model is never routed at all. The
+feature is off by default (`routing.enabled`). See
+[ADR-0006](adr/0006-cpu-resident-router.md).
 
 ## Context assembly
 

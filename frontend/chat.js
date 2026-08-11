@@ -11,6 +11,11 @@ async function loadModels() {
   const data = await res.json();
   const models = data.models || [];
   modelSelect.innerHTML = "";
+  // "auto" is not an Ollama model - the backend resolves it per turn.
+  const auto = document.createElement("option");
+  auto.value = "auto";
+  auto.textContent = "Auto (routed)";
+  modelSelect.appendChild(auto);
   for (const m of models) {
     const opt = document.createElement("option");
     opt.value = m.name;
@@ -19,7 +24,7 @@ async function loadModels() {
     opt.textContent = `${m.name} (${size}GB${quant ? ", " + quant : ""})`;
     modelSelect.appendChild(opt);
   }
-  const names = models.map((m) => m.name);
+  const names = ["auto", ...models.map((m) => m.name)];
   const remembered = localStorage.getItem("selectedModel");
   const preferred = names.find((n) => n === remembered) || names.find((n) => n.startsWith("qwen2.5-coder"));
   if (preferred) modelSelect.value = preferred;
@@ -36,6 +41,16 @@ function addBubble(role, text) {
   messagesEl.appendChild(div);
   messagesEl.scrollTop = messagesEl.scrollHeight;
   return div;
+}
+
+function addRouteBadge(tier, model, before) {
+  const badge = document.createElement("div");
+  badge.className = "route-badge";
+  badge.textContent = `${tier === "small" ? "→ quick reply" : "→ full model"} · ${model}`;
+  // insertBefore(node, null) appends, which is the right fallback if the
+  // pending bubble is already gone.
+  messagesEl.insertBefore(badge, before);
+  return badge;
 }
 
 function clearChatUI() {
@@ -162,7 +177,9 @@ async function send() {
   };
 
   const handleEvent = (ev) => {
-    if (ev.t === "text") {
+    if (ev.t === "route") {
+      addRouteBadge(ev.tier, ev.model, assistantEl);
+    } else if (ev.t === "text") {
       if (!assistantEl) {
         assistantEl = addBubble("assistant", "");
         assistantEl.classList.add("pending");
