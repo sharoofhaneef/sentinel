@@ -9,36 +9,7 @@ register shows what was dealt with as well as what remains.
 
 ---
 
-## 1. `DB_PATH` is defined three times
-
-**Severity: Low** · `memory_store.py`, `reminders.py`, `sessions_store.py`
-
-Three modules independently compute the same path to `data/sentinel.db`. They
-agree today. A future change to the data directory has to find all three — and
-anything that redirects the database for testing has to patch all three, which
-is a real papercut (see the demo-server pattern used for screenshots).
-
-*Fix:* single definition in `backend/config.py` (which already computes
-`DATA_DIR`), imported by the rest.
-
----
-
-## 2. `web_search` parses HTML with a regex
-
-**Severity: Low** · `backend/tools.py`
-
-Results are extracted from DuckDuckGo's HTML endpoint with a regex over
-`class="result__a"` and `class="result__snippet"`. This breaks whenever DDG
-changes markup, and the failure is silent — `re.findall` returns `[]` and the
-tool reports "No results", indistinguishable from a genuine miss.
-
-*Fix:* at minimum, distinguish "zero matches parsed from a 200 response" from
-"no results" so the failure is visible. A real fix means a search API or an HTML
-parser.
-
----
-
-## 3. Every DB helper opens its own connection
+## 1. Every DB helper opens its own connection
 
 **Severity: Low** · `backend/memory_store.py` and siblings
 
@@ -52,21 +23,7 @@ explicit rather than accidental.
 
 ---
 
-## 4. `requirements.txt` is unpinned
-
-**Severity: Low** · `requirements.txt`
-
-Nine dependencies, no version constraints. `requirements.lock` now pins the
-known-good environment exactly, and `tests/test_packaging.py` fails if the two
-drift apart — so reproducibility is covered. What remains is that a fresh
-`pip install -r requirements.txt` still resolves to whatever is current, which
-may one day be a breaking major.
-
-*Fix:* add lower bounds and major-version caps, e.g. `fastapi>=0.115,<1.0`.
-
----
-
-## 5. Windows-only
+## 2. Windows-only
 
 **Severity: Low (by design)** · `tts.py`, `run.bat`, `tools.py`
 
@@ -78,6 +35,46 @@ barrier to anyone else running the project.
 ---
 
 ## Fixed
+
+### ✅ `DB_PATH` was defined three times
+*Was: Low* · `backend/config.py`, `memory_store.py`, `reminders.py`, `sessions_store.py`
+
+`memory_store`, `reminders`, and `sessions_store` each computed the same path to
+`data/sentinel.db`. They agreed, but a change to the data directory had to find
+all three, and anything redirecting the database — the test fixtures, the demo
+server used for screenshots — had to patch all three.
+
+`backend/config.py` now owns the single `DB_PATH` (alongside `DATA_DIR`). The
+three stores read it as `config.DB_PATH` at call time rather than importing the
+value, so one `monkeypatch.setattr(config, "DB_PATH", ...)` redirects all of
+them; `tests/conftest.py` does exactly that.
+
+### ✅ `web_search` parse failures were indistinguishable from empty results
+*Was: Low* · `backend/tools.py`
+
+A DuckDuckGo markup change made the extraction regex return `[]`, and the tool
+reported "No results." — a broken parser disguised as a genuine miss, invisible
+to both the model and the user.
+
+Zero parsed results from a 200 response with a real body and no empty-state
+marker now returns "Search page could not be parsed - the result format may
+have changed." A genuine empty-results page still reports "No results."
+
+What remains accepted: results are still extracted with a regex over DDG's HTML.
+A real fix means a search API or an HTML parser, and neither earns its
+dependency here yet.
+
+### ✅ `requirements.txt` was unpinned
+*Was: Low* · `requirements.txt`
+
+Nine dependencies with no version constraints, so a fresh
+`pip install -r requirements.txt` resolved to whatever was current — one day a
+breaking major.
+
+Every entry now carries a lower bound and a major-version cap (e.g.
+`fastapi>=0.139,<1.0`), floored at the versions in `requirements.lock`. The lock
+still pins the known-good environment exactly, and `tests/test_packaging.py`
+still fails if the two files drift apart.
 
 ### ✅ `run_command` was outside the path sandbox with no second control
 *Was: Medium* · `backend/tools.py`, `backend/agent_loop.py`, `frontend/chat.js`

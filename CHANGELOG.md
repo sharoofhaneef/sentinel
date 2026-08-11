@@ -15,6 +15,9 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
   scrollable monospace block, instead of an 80-character summary
 
 ### Fixed
+- `web_search` now says "Search page could not be parsed" when a 200 response
+  yields zero results and does not look like a genuine empty-results page, so a
+  DuckDuckGo markup change is visible instead of reading as "No results."
 - The server no longer dies at import on machines without an NVIDIA GPU.
   `nvmlInit()` is guarded and the HUD degrades to CPU/RAM, showing "VRAM n/a"
 - The Whisper model loads on first transcription instead of at import, removing
@@ -25,6 +28,11 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - Removed a UTF-8 BOM from `requirements.lock` that made its first line unparseable
 
 ### Changed
+- `requirements.txt` now bounds every dependency with a lower bound and a
+  major-version cap, so a fresh install cannot silently pick up a breaking major
+- The database path is defined once, in `backend/config.py`. `memory_store`,
+  `reminders`, and `sessions_store` read `config.DB_PATH` instead of each
+  computing their own, so redirecting the database is a one-line patch
 - Cleared the ruff and mypy baselines entirely — no per-module suppressions
   remain, and CI lints, formats, and type-checks the whole repository
 

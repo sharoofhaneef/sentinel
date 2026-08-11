@@ -4,7 +4,7 @@ Two rules govern everything in this directory:
 
 1. Tests never touch the real `data/sentinel.db`. It holds the user's actual
    conversations and the personal facts the extraction worker has learned.
-   Every DB-backed test redirects `DB_PATH` at a `tmp_path`.
+   Every DB-backed test redirects `config.DB_PATH` at a `tmp_path`.
 2. Tests never need a GPU, a network, or a running Ollama. That is what keeps
    the suite runnable in CI, and it is why the tests target pure logic --
    config merging, embedding storage, ranking, budgeting, sandboxing -- rather
@@ -33,9 +33,13 @@ def conf(monkeypatch):
 
 @pytest.fixture
 def db(tmp_path, monkeypatch):
-    """An initialized, empty sentinel.db in a temp directory."""
-    monkeypatch.setattr(memory_store, "DATA_DIR", tmp_path)
-    monkeypatch.setattr(memory_store, "DB_PATH", tmp_path / "sentinel.db")
+    """An initialized, empty sentinel.db in a temp directory.
+
+    `config.DB_PATH` is the one definition every store reads, so patching it
+    here redirects memory_store, reminders, and sessions_store at once.
+    """
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "sentinel.db")
     memory_store.init_db()
     return tmp_path / "sentinel.db"
 

@@ -360,7 +360,18 @@ async def web_search(query: str) -> str:
         m = re.search(r"[?&]uddg=([^&]+)", href)
         url = urllib.parse.unquote(m.group(1)) if m else href
         lines.append(f"{_strip_html(title)}\n  {url}\n  {_strip_html(snippet)}")
-    return _cap("\n\n".join(lines) or "No results.")
+    if not lines:
+        # The regex above is tied to DDG's markup. When they change a class name
+        # it matches nothing, which used to read as "No results." -- a parse
+        # failure disguised as a genuine miss, invisible to the model and the
+        # user. A 200 with a real body and no empty-state marker means the
+        # format moved, so say that instead.
+        body = resp.text.lower()
+        markers = ("no-results", "no results", "not match any documents")
+        if body.strip() and not any(marker in body for marker in markers):
+            return "Search page could not be parsed - the result format may have changed."
+        return "No results."
+    return _cap("\n\n".join(lines))
 
 
 async def fetch_url(url: str) -> str:

@@ -2,17 +2,13 @@ import json
 import sqlite3
 import uuid
 from datetime import UTC, datetime
-from pathlib import Path
 
 import numpy as np
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend import providers
+from backend import config, providers
 from backend.providers import get_provider
-
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-DB_PATH = DATA_DIR / "sentinel.db"
 
 KINDS = ("profile", "fact", "episode")
 
@@ -20,13 +16,13 @@ router = APIRouter()
 
 
 def _connect():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(config.DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def init_db():
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     conn = _connect()
     conn.execute(
         """

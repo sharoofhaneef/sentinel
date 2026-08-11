@@ -38,8 +38,9 @@ without Ollama**. That constraint is what keeps them usable in CI, and it shapes
 what is testable: pure logic — config merging, embedding pack/unpack, cosine
 ranking, token budgeting, path sandboxing.
 
-Never touch `data/sentinel.db`. Use the `tmp_path` fixture and point `DB_PATH`
-at it via monkeypatch; there is an existing pattern in `tests/conftest.py`.
+Never touch `data/sentinel.db`. Use the `tmp_path` fixture and point
+`config.DB_PATH` at it via monkeypatch; there is an existing pattern in
+`tests/conftest.py`.
 
 Anything needing a live model belongs in a manual check, not the suite.
 

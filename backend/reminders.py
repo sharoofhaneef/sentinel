@@ -1,12 +1,10 @@
 import sqlite3
 import uuid
 from datetime import datetime
-from pathlib import Path
 
 from fastapi import APIRouter
 
-DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-DB_PATH = DATA_DIR / "sentinel.db"
+from backend import config
 
 # Local naive timestamps, minute precision, sortable as strings.
 TIME_FMT = "%Y-%m-%d %H:%M"
@@ -15,13 +13,13 @@ router = APIRouter()
 
 
 def _connect():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(config.DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def init_db():
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     conn = _connect()
     conn.execute(
         """

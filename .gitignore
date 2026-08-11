@@ -24,6 +24,10 @@ data/*
 # and the lessac voice model is ~63 MB, which is over GitHub's per-file limit.
 backend/bin/
 
+# --- Local AI-assistant workflow files (agent defs, specs) ------------------
+# Personal build tooling, not part of the deliverable. CLAUDE.md stays tracked.
+.claude/
+
 # --- Editors / OS -----------------------------------------------------------
 .vscode/
 .idea/

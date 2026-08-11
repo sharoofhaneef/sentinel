@@ -6,6 +6,11 @@ from fastapi import APIRouter
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 CONFIG_PATH = DATA_DIR / "config.json"
+# The single definition of the database path. memory_store, reminders, and
+# sessions_store all read it as `config.DB_PATH` rather than importing the
+# value, so redirecting the database (tests, the demo server used for
+# screenshots) means patching one attribute here instead of three modules.
+DB_PATH = DATA_DIR / "sentinel.db"
 
 DEFAULTS = {
     "agent_name": "Sentinel",
