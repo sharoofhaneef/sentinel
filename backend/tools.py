@@ -24,6 +24,61 @@ class ToolError(Exception):
     pass
 
 
+# A tripwire, not a sandbox: regexes over an arbitrary shell string are easy to
+# dodge (encoded commands, variables, aliases), so this list stays short and
+# high-confidence. The goal is to refuse the obvious catastrophic one-liners
+# outright instead of betting that the user reads every confirmation card
+# carefully. Everything not matched here still goes through confirm-before-act.
+DESTRUCTIVE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        # Recursive/forced delete aimed at a drive root, $HOME, or ~ itself.
+        # Relative-path deletes stay allowed - the confirmation covers those.
+        re.compile(
+            r"(?i)\b(remove-item|rm|rmdir|del|rd)\b(?=.*(-recurse|-force|/s\b))"
+            r".*[\s'\"]([a-z]:[\\/]?|\$env:userprofile[\\/]?|\$home[\\/]?|~[\\/]?)($|[\s'\"])"
+        ),
+        "recursively deletes a drive root or the entire home directory",
+    ),
+    (
+        # Disk-level destruction is never something Sentinel should run.
+        re.compile(r"(?i)\b(format-volume|clear-disk|initialize-disk|diskpart)\b|\bformat\s+[a-z]:"),
+        "formats or wipes a disk",
+    ),
+    (
+        re.compile(r"(?i)\breg(\.exe)?\s+delete\b|\b(remove-item|del|rd|rm)\b.*\bhk(lm|cu)\b:?"),
+        "deletes registry keys",
+    ),
+    (
+        # The classic ransomware move; no legitimate reason for an assistant to do it.
+        re.compile(r"(?i)\bvssadmin\b.*\bdelete\b|\bwbadmin\b.*\bdelete\b"),
+        "deletes backups or volume shadow copies",
+    ),
+    (
+        re.compile(r"(?i)\bcipher\b.*\s/w"),
+        "irreversibly wipes free disk space",
+    ),
+    (
+        re.compile(r"(?i)\bset-mppreference\b.*-disable"),
+        "turns off Windows Defender protections",
+    ),
+    (
+        # Fetch-then-execute in either order: iex (irm ...) or ... | iex.
+        re.compile(
+            r"(?i)\b(iex|invoke-expression)\b.*\b(downloadstring|downloadfile|irm|iwr"
+            r"|invoke-restmethod|invoke-webrequest)\b"
+            r"|\b(downloadstring|irm|iwr|invoke-restmethod|invoke-webrequest)\b"
+            r".*\|\s*(iex|invoke-expression)\b"
+        ),
+        "downloads code from the web and executes it",
+    ),
+    (
+        # Also kills the session Sentinel itself is running in.
+        re.compile(r"(?i)\b(stop-computer|restart-computer|shutdown(\.exe)?)\b"),
+        "shuts down or restarts the machine",
+    ),
+)
+
+
 DEFINITIONS = [
     {
         "type": "function",
@@ -198,7 +253,10 @@ DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "run_command",
-            "description": "Run a PowerShell command on the user's Windows machine and return its output (asks the user to confirm first).",
+            "description": (
+                "Run a PowerShell command on the user's Windows machine and return its output "
+                "(asks the user to confirm first; obviously destructive commands are refused)."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -217,6 +275,23 @@ def _check_path(raw: str) -> Path:
     if not any(path == root or root in path.parents for root in roots):
         raise ToolError(f"{path} is outside the folders I'm allowed to touch ({', '.join(map(str, roots))})")
     return path
+
+
+def check_command(command: str) -> str | None:
+    """Return a refusal reason if the command matches a destructive pattern, else None.
+
+    Pure so tests never have to spawn PowerShell. The agent loop calls this
+    *before* showing the confirmation prompt, so the user is never asked to
+    approve something that will not run; run_command calls it again as defense
+    in depth in case the tool is ever invoked outside the loop.
+    """
+    for pattern, reason in DESTRUCTIVE_PATTERNS:
+        if pattern.search(command):
+            return (
+                f"Blocked: this command {reason}. It matches a destructive pattern and "
+                "will not be run; do not retry it or variations of it."
+            )
+    return None
 
 
 def _cap(text: str) -> str:
@@ -364,6 +439,9 @@ async def open_path(target: str) -> str:
 
 
 async def run_command(command: str) -> str:
+    reason = check_command(command)
+    if reason:
+        raise ToolError(reason)
     proc = await asyncio.create_subprocess_exec(
         "powershell",
         "-NoProfile",

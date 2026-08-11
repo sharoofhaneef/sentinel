@@ -148,10 +148,14 @@ sequenceDiagram
 
     M-->>L: tool_call(write_file, {...})
     L-->>UI: {"t":"tool_start"}
+    opt run_command matches DESTRUCTIVE_PATTERNS
+        L-->>UI: {"t":"tool_end","status":"error"}
+        L->>M: "Blocked: ... do not retry"
+    end
     alt name in confirm_required
         L->>L: create_confirmation() → asyncio.Event
         L-->>UI: {"t":"confirm", confirm_id}
-        UI-->>UI: render Allow / Deny
+        UI-->>UI: render full args + Allow / Deny
         UI->>L: POST /api/tools/confirm
         L->>L: event.set()
     end
@@ -169,6 +173,13 @@ The confirmation gate is a real `asyncio.Event` awaited inside the generator, so
 the loop genuinely suspends mid-stream while the buttons sit in the chat. A
 denial is fed back to the model as a tool message that explicitly instructs it
 not to retry — without that, small models loop on the refused call.
+
+`run_command` gets one extra step before the gate: `tools.check_command` matches
+the command against `DESTRUCTIVE_PATTERNS` and, on a hit, short-circuits with an
+error event instead of a prompt. The check runs *before* `create_confirmation()`
+on purpose — the user should never see an Allow button for a command that will
+be refused anyway. See [SECURITY.md](SECURITY.md) for what the denylist does and
+does not claim.
 
 ### The bare-JSON workaround
 

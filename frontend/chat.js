@@ -78,7 +78,21 @@ function addToolCard(name, args) {
   return card;
 }
 
-function showConfirmButtons(card, confirmId) {
+function showConfirmButtons(card, confirmId, args) {
+  // The card label truncates args at 80 chars, which is exactly how a long or
+  // obfuscated command gets approved unread - so the confirmation shows the
+  // full arguments in a scrollable monospace block. textContent keeps it inert.
+  const keys = Object.keys(args || {});
+  if (keys.length) {
+    const block = document.createElement("pre");
+    block.className = "tool-args";
+    block.textContent =
+      keys.length === 1
+        ? String(args[keys[0]])
+        : keys.map((k) => `${k}: ${args[k]}`).join("\n");
+    card.appendChild(block);
+  }
+
   const row = document.createElement("div");
   row.className = "tool-confirm";
   const note = document.createElement("span");
@@ -107,6 +121,7 @@ function setToolStatus(card, status, result) {
   statusEl.textContent = status === "ok" ? "✓" : status === "denied" ? "✗ denied" : "⚠ error";
   statusEl.className = `tool-status ${status}`;
   card.querySelector(".tool-confirm")?.remove();
+  card.querySelector(".tool-args")?.remove();
   if (result) {
     const box = document.createElement("div");
     box.className = "tool-result";
@@ -161,7 +176,7 @@ async function send() {
       toolCards[ev.id] = addToolCard(ev.name, ev.args);
     } else if (ev.t === "confirm") {
       const card = toolCards[ev.id];
-      if (card) showConfirmButtons(card, ev.confirm_id);
+      if (card) showConfirmButtons(card, ev.confirm_id, ev.args);
     } else if (ev.t === "tool_end") {
       const card = toolCards[ev.id];
       if (card) setToolStatus(card, ev.status, ev.result);

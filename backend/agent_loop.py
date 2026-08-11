@@ -119,6 +119,16 @@ async def run(model: str, messages: list[dict], options: dict | None = None):
                 call_id = uuid.uuid4().hex[:8]
                 yield {"t": "tool_start", "id": call_id, "name": name, "args": args}
 
+                # Destructive commands are refused before the confirmation prompt -
+                # otherwise the user would see an Allow button for something that
+                # can never run (execute() only fires after approval).
+                if name == "run_command":
+                    reason = tools.check_command(str(args.get("command", "")))
+                    if reason:
+                        yield {"t": "tool_end", "id": call_id, "status": "error", "result": reason}
+                        msgs.append({"role": "tool", "tool_name": name, "content": reason})
+                        continue
+
                 if name in tconf["confirm_required"]:
                     confirm_id = tools.create_confirmation()
                     yield {

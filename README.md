@@ -27,7 +27,8 @@ VRAM and tokens/sec live.*
   similarity, so context survives across sessions instead of dying with the chat.
 - **Does things, with your permission.** Twelve tools — read files, search your
   disk, search the web, write files, open apps, run PowerShell. Anything
-  destructive stops and waits for an explicit **Allow** or **Deny** in the chat.
+  destructive stops and waits for an explicit **Allow** or **Deny** in the chat,
+  and the obviously catastrophic is refused before you're even asked.
 - **Listens and speaks.** Whisper transcribes your voice and Piper speaks the
   reply, both fully offline, both pinned to the CPU.
 - **Speaks first.** A background heartbeat delivers reminders when they come due

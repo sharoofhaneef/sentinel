@@ -9,25 +9,7 @@ register shows what was dealt with as well as what remains.
 
 ---
 
-## 1. `run_command` is outside the path sandbox
-
-**Severity: Medium** · `backend/tools.py`
-
-`_check_path` constrains every path-taking tool to `allowed_roots`, but
-`run_command` executes arbitrary PowerShell with only `cwd=Path.home()`. The
-confirmation prompt is the sole control. Combined with `fetch_url` pulling
-untrusted web text into context, a prompt-injection payload can *propose*
-anything — it just needs a careless click to run.
-
-Documented in [SECURITY.md](SECURITY.md) as an accepted limitation rather than
-an oversight, but worth revisiting.
-
-*Fix:* consider a denylist for obviously destructive patterns, and render the
-command in a monospace diff-style block so it is actually read before approval.
-
----
-
-## 2. `DB_PATH` is defined three times
+## 1. `DB_PATH` is defined three times
 
 **Severity: Low** · `memory_store.py`, `reminders.py`, `sessions_store.py`
 
@@ -41,7 +23,7 @@ is a real papercut (see the demo-server pattern used for screenshots).
 
 ---
 
-## 3. `web_search` parses HTML with a regex
+## 2. `web_search` parses HTML with a regex
 
 **Severity: Low** · `backend/tools.py`
 
@@ -56,7 +38,7 @@ parser.
 
 ---
 
-## 4. Every DB helper opens its own connection
+## 3. Every DB helper opens its own connection
 
 **Severity: Low** · `backend/memory_store.py` and siblings
 
@@ -70,7 +52,7 @@ explicit rather than accidental.
 
 ---
 
-## 5. `requirements.txt` is unpinned
+## 4. `requirements.txt` is unpinned
 
 **Severity: Low** · `requirements.txt`
 
@@ -84,7 +66,7 @@ may one day be a breaking major.
 
 ---
 
-## 6. Windows-only
+## 5. Windows-only
 
 **Severity: Low (by design)** · `tts.py`, `run.bat`, `tools.py`
 
@@ -96,6 +78,26 @@ barrier to anyone else running the project.
 ---
 
 ## Fixed
+
+### ✅ `run_command` was outside the path sandbox with no second control
+*Was: Medium* · `backend/tools.py`, `backend/agent_loop.py`, `frontend/chat.js`
+
+`run_command` executed arbitrary PowerShell with only `cwd=Path.home()`; the
+confirmation click was the sole control, and the chat card truncated the
+command at 80 characters — so a long or obfuscated command was effectively
+approved unread.
+
+Two changes landed. `check_command` refuses commands matching
+`DESTRUCTIVE_PATTERNS` (drive-root/home recursive deletes, disk formatting,
+registry deletion, shadow-copy destruction, Defender tampering,
+download-and-execute, shutdown) *before* the confirmation prompt, so the user
+is never asked to approve one; `run_command` re-checks as defense in depth. And
+the confirmation card now renders the full arguments of any gated tool in a
+scrollable monospace block.
+
+What remains accepted: the denylist is a tripwire, not a sandbox — a command
+that dodges the patterns still runs on a single click, and `allowed_roots`
+still does not apply. [SECURITY.md](SECURITY.md) states this plainly.
 
 ### ✅ Hardware monitor crashed the server on non-NVIDIA machines
 *Was: High* · `backend/hardware_monitor.py`

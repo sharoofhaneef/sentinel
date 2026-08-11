@@ -7,6 +7,13 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- Obviously destructive PowerShell (drive-root deletes, disk formatting,
+  shadow-copy destruction, download-and-execute, ...) is now refused outright by
+  a denylist tripwire, before the confirmation prompt is ever shown
+- The confirmation card shows the full arguments of a gated tool call in a
+  scrollable monospace block, instead of an 80-character summary
+
 ### Fixed
 - The server no longer dies at import on machines without an NVIDIA GPU.
   `nvmlInit()` is guarded and the HUD degrades to CPU/RAM, showing "VRAM n/a"

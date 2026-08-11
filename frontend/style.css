@@ -497,6 +497,22 @@ footer {
 .confirm-allow { background: var(--accent); color: white; }
 .confirm-deny { background: transparent; color: #e05252; border: 1px solid #e05252 !important; }
 
+/* Full arguments shown while a confirmation is pending - same shape as
+   .tool-result, but in the text color: this is the thing being approved. */
+.tool-args {
+  margin-top: 6px;
+  padding: 6px 8px;
+  background: var(--assistant-bubble);
+  border-radius: 6px;
+  color: var(--text);
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
 .tool-result {
   margin-top: 6px;
   padding: 6px 8px;
