@@ -80,6 +80,7 @@ def attach(window: Window) -> bool:
         return False
 
     presence.register_notifier(notify)
+    presence.register_activator(_show_window)
     window.events.shown += _on_shown
     window.events.restored += _on_shown
     window.events.minimized += _on_minimized
@@ -136,6 +137,7 @@ def _quit() -> None:
     global _quitting
     _quitting = True
     presence.register_notifier(None)
+    presence.register_activator(None)
     if _icon is not None:
         _icon.Visible = False  # remove it before disposing, or Windows leaves a ghost
         _icon.Dispose()

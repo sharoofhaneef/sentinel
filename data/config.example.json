@@ -40,6 +40,16 @@
     "daily_greeting": true,
     "reminder_style": "llm"
   },
+  "wake_word": {
+    "enabled": false,
+    "model": "hey_jarvis_v0.1.onnx",
+    "threshold": 0.8,
+    "refractory_sec": 3.0,
+    "silence_sec": 1.0,
+    "silence_rms": 0.01,
+    "min_utterance_sec": 1.0,
+    "max_utterance_sec": 15.0
+  },
   "tray": {
     "enabled": true,
     "minimize_to_tray": true,

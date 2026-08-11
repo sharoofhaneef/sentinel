@@ -2,13 +2,14 @@ import asyncio
 import threading
 
 import numpy as np
-import sounddevice as sd
 from fastapi import APIRouter
 from faster_whisper import WhisperModel
 
+from backend import mic
+
 router = APIRouter()
 
-SAMPLE_RATE = 16000
+SAMPLE_RATE = mic.SAMPLE_RATE
 
 # Loaded on first transcription, not at import. Constructing this eagerly cost
 # several seconds of startup for every user - including those who never touch
@@ -27,40 +28,41 @@ def _get_model() -> WhisperModel:
 
 
 _lock = threading.Lock()
-_stream: sd.InputStream | None = None
+_token: int | None = None
 _frames: list = []
 
 
-def _callback(indata, frames, time_info, status):
-    _frames.append(indata.copy())
+def _callback(chunk: np.ndarray) -> None:
+    _frames.append(chunk)
 
 
 @router.post("/api/stt/start")
 def start_recording():
-    global _stream, _frames
+    global _token, _frames
     with _lock:
-        if _stream is not None:
+        if _token is not None:
             return {"ok": False, "error": "already recording"}
         _frames = []
-        _stream = sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32", callback=_callback)
-        _stream.start()
+        # Subscribing rather than opening a stream: the wake word listener may
+        # already hold the device, and an input device is exclusive.
+        _token = mic.subscribe(_callback)
     return {"ok": True}
 
 
-def _transcribe(audio: np.ndarray) -> str:
+def transcribe(audio: np.ndarray) -> str:
+    """Blocking transcription. Callers on the event loop must use an executor."""
     segments, _ = _get_model().transcribe(audio, language="en")
     return "".join(seg.text for seg in segments).strip()
 
 
 @router.post("/api/stt/stop")
 async def stop_recording():
-    global _stream, _frames
+    global _token, _frames
     with _lock:
-        if _stream is None:
+        if _token is None:
             return {"ok": False, "error": "not recording"}
-        _stream.stop()
-        _stream.close()
-        _stream = None
+        mic.unsubscribe(_token)
+        _token = None
         frames = _frames
         _frames = []
 
@@ -69,5 +71,5 @@ async def stop_recording():
 
     audio = np.concatenate(frames).flatten()
     loop = asyncio.get_event_loop()
-    text = await loop.run_in_executor(None, _transcribe, audio)
+    text = await loop.run_in_executor(None, transcribe, audio)
     return {"ok": True, "text": text}

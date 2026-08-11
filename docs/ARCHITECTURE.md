@@ -247,6 +247,28 @@ a once-per-day greeting, pushed to the client over `/ws/agent`. Messages
 generated while no client is connected go to an outbox and are delivered on
 reconnect, so closing the window doesn't silently drop a reminder.
 
+## Voice input and the wake word
+
+`backend/mic.py` is the single owner of the input device. It is exclusive, and
+two features want it — push-to-talk in `stt.py` and the always-on listener — so
+one `sd.InputStream` is opened and frames are fanned out to subscribers. It
+closes when the last subscriber leaves, so the app never holds the microphone
+with no feature using it. Frames arrive on PortAudio's callback thread, so
+subscribers only enqueue; all real work happens on worker threads.
+
+`backend/wake_word.py` runs three ONNX models in series — mel-spectrogram,
+speech embedding, per-phrase classifier — at ~1.3 ms per 80 ms of audio. Only
+the last stage knows the phrase, which is why `wake_word.model` is a config key.
+When the score crosses the threshold it raises the window via
+`presence.activate()`, records until the speaker stops (RMS endpointing over
+consumed audio), transcribes with the existing Whisper model, and pushes the
+transcript over `/ws/agent`. The frontend drops it into the composer and sends
+it as an ordinary turn, so history, sessions, tools, and the spoken reply all
+work exactly as they do for typed text.
+
+Nothing is transcribed until the phrase fires, and the feature is off by
+default. See [ADR-0008](adr/0008-always-on-wake-word.md).
+
 ## Tray presence
 
 `backend/tray.py` puts a `System.Windows.Forms.NotifyIcon` in the notification

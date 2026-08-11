@@ -31,7 +31,10 @@ VRAM and tokens/sec live.*
   stops and waits for an explicit **Allow** or **Deny** in the chat, and the
   obviously catastrophic is refused before you're even asked.
 - **Listens and speaks.** Whisper transcribes your voice and Piper speaks the
-  reply, both fully offline, both pinned to the CPU.
+  reply, both fully offline, both pinned to the CPU. Turn the wake word on and
+  you can talk to it from across the room without touching the keyboard — it
+  listens for one phrase and transcribes nothing until it hears it. Off by
+  default, because holding the microphone open should be your call.
 - **Speaks first.** A background heartbeat delivers reminders when they come due
   and greets you once a day — the agent has a life outside your prompts.
 - **Stays running when you close it.** Sentinel lives in the system tray, so a
@@ -137,7 +140,7 @@ Sentinel is being built in four pillars. All four have landed:
 |---|---|---|
 | **Soul** — identity + memory | ✅ Shipped | Config system, provider seam, 3-tier memory, background extraction, memory panel |
 | **Hands** — tool use | ✅ Shipped | 12 tools, path sandboxing, confirm-before-acting gate, multi-iteration loop |
-| **Heartbeat** — proactive life | ✅ Shipped | Scheduler, reminders, daily greeting, offline outbox, tray presence with native notifications |
+| **Heartbeat** — proactive life | ✅ Shipped | Scheduler, reminders, daily greeting, offline outbox, tray presence with native notifications, wake word |
 | **Tiered brain** — model routing | ✅ Shipped (opt-in) | CPU-pinned 1.5B router answering trivial turns, 7B for everything else, failing up on any doubt |
 
 Routing is off by default (`routing.enabled`) and only applies when you pick

@@ -215,6 +215,39 @@ main#messages {
   box-shadow: 0 0 12px rgba(91, 141, 239, 0.25);
 }
 
+/* Wake word listening cue. Collapsed to zero height when idle rather than
+   display:none, so appearing does not shove the composer down the screen. */
+#wake-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  height: 0;
+  opacity: 0;
+  padding: 0 14px;
+  color: var(--accent);
+  font-size: 13px;
+  transition: height 0.15s ease, opacity 0.15s ease;
+}
+
+#wake-indicator.visible {
+  height: 30px;
+  opacity: 1;
+}
+
+.wake-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  animation: wake-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes wake-pulse {
+  50% { opacity: 0.25; transform: scale(0.75); }
+}
+
 .msg.assistant.pending::after {
   content: "▍";
   animation: blink 1s steps(2) infinite;

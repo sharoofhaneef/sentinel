@@ -25,6 +25,7 @@ NOTIFY_MAX_CHARS = 180
 _lock = threading.Lock()
 _window_away = False
 _notifier: Callable[[str, str], None] | None = None
+_activator: Callable[[], None] | None = None
 
 
 def set_window_away(away: bool) -> None:
@@ -43,6 +44,31 @@ def register_notifier(notifier: Callable[[str, str], None] | None) -> None:
     global _notifier
     with _lock:
         _notifier = notifier
+
+
+def register_activator(activator: Callable[[], None] | None) -> None:
+    """Install (or clear) the function that brings the window to the front."""
+    global _activator
+    with _lock:
+        _activator = activator
+
+
+def activate() -> bool:
+    """Bring the window forward. Returns whether anything could.
+
+    Used by the wake word: being spoken to is a request for attention, so the
+    window comes back whether it was hidden, minimized, or just buried.
+    """
+    with _lock:
+        activator = _activator
+    if activator is None:
+        return False
+    try:
+        activator()
+    except Exception as exc:
+        print(f"[presence] could not raise the window: {exc}")
+        return False
+    return True
 
 
 def summarize(text: str, limit: int = NOTIFY_MAX_CHARS) -> str:

@@ -19,7 +19,11 @@ async def broadcast(payload: dict):
     # window nobody can see. presence knows the difference and raises a native
     # notification instead - the message is still delivered to the chat either
     # way, so the notification is a nudge, not the only copy.
-    presence.notify_if_away(config.cfg()["agent_name"], payload.get("text", ""))
+    #
+    # Only for actual messages. This socket also carries UI events (the wake
+    # word's listening/transcript states), and those must never become toasts.
+    if payload.get("type") == "message":
+        presence.notify_if_away(config.cfg()["agent_name"], payload.get("text", ""))
     if not _clients:
         _outbox.append(payload)
         del _outbox[:-OUTBOX_CAP]

@@ -22,6 +22,7 @@ from backend import (
     stt,
     tools,
     tts,
+    wake_word,
 )
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
@@ -31,7 +32,11 @@ FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 async def lifespan(app: FastAPI):
     memory_worker.start()
     heartbeat.start()
+    # Needs the running loop to hand detections back to, which is why it starts
+    # here rather than at import.
+    wake_word.start()
     yield
+    wake_word.stop()
 
 
 app = FastAPI(lifespan=lifespan)

@@ -91,6 +91,30 @@ Every router failure — timeout, missing model, malformed JSON — routes to
 | `daily_greeting` | `true` | One unprompted greeting per day on first interaction. |
 | `reminder_style` | `"llm"` | `"llm"` phrases reminders through the model; any other value delivers the raw text. `"llm"` costs a generation per reminder. |
 
+## `wake_word`
+
+Windows-adjacent but portable in principle; needs `python scripts/fetch_assets.py`
+to have installed the three ONNX models into `data/models/wakeword/`.
+
+**Off by default on purpose.** This is the only feature that holds the
+microphone open indefinitely, and that should be a decision someone made rather
+than something that happened to them on first launch. Nothing is transcribed
+until the phrase fires — see [ADR-0008](adr/0008-always-on-wake-word.md).
+
+| Key | Default | Notes |
+|---|---|---|
+| `enabled` | `false` | Set `true` to listen. The microphone is held open whenever the app runs; the detector costs ~1.6% of one CPU core. |
+| `model` | `"hey_jarvis_v0.1.onnx"` | The phrase-specific classifier in `data/models/wakeword/`. `alexa_v0.1.onnx` is also installed. Only this last stage knows the phrase — the mel and embedding stages are shared — so changing it costs nothing at runtime. A custom phrase means training a classifier and dropping it here. |
+| `threshold` | `0.8` | Score required to fire, 0–1. **Measured, not guessed:** across four spoken phrasings the true phrase scored 0.987–0.999, while the near-homophone "Hey Travis" scored 0.604. The obvious 0.5 would let that through; 0.8 sits in the gap. Lower it if it misses you, raise it if it fires on conversation. |
+| `refractory_sec` | `3.0` | Minimum gap between triggers, so one utterance cannot fire twice as it slides through the detection window. |
+| `silence_sec` | `1.0` | How much quiet ends the recording. |
+| `silence_rms` | `0.01` | Level below which a frame counts as quiet. Raise it in a noisy room; too high and it never detects the end of speech. |
+| `min_utterance_sec` | `1.0` | Recording floor, so the pause between the wake phrase and the request itself is not mistaken for the end. |
+| `max_utterance_sec` | `15.0` | Hard cap on one capture. |
+
+Durations count audio consumed rather than wall-clock time, so a busy machine
+cannot truncate your sentence.
+
 ## `tray`
 
 Windows only. Everything here degrades to a no-op elsewhere, or on any machine

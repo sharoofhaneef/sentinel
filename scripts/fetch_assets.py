@@ -37,6 +37,14 @@ ROOT = Path(__file__).resolve().parent.parent
 PIPER_RELEASE = "2023.11.14-2"
 VOICE_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/"
 
+# openWakeWord's models, pinned to a release for the same reason as Piper.
+# Three files, ~3.7 MB total: the mel and embedding stages are shared by every
+# wake word, and only the last file is phrase-specific. Adding another phrase
+# means adding one Asset here. Hashes verified on 2026-08-11.
+OWW_RELEASE = "v0.5.1"
+OWW_BASE = f"https://github.com/dscripka/openWakeWord/releases/download/{OWW_RELEASE}/"
+WAKE_DIR = ROOT / "data" / "models" / "wakeword"
+
 
 @dataclass(frozen=True)
 class Asset:
@@ -78,6 +86,38 @@ ASSETS: list[Asset] = [
         size=4_926,
         marker=ROOT / "data" / "models" / "piper" / "en_US-lessac-medium.onnx.json",
         dest=ROOT / "data" / "models" / "piper" / "en_US-lessac-medium.onnx.json",
+    ),
+    Asset(
+        name="Wake word: mel-spectrogram frontend",
+        url=OWW_BASE + "melspectrogram.onnx",
+        sha256="ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f",
+        size=1_087_958,
+        marker=WAKE_DIR / "melspectrogram.onnx",
+        dest=WAKE_DIR / "melspectrogram.onnx",
+    ),
+    Asset(
+        name="Wake word: speech embedding",
+        url=OWW_BASE + "embedding_model.onnx",
+        sha256="70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f",
+        size=1_326_578,
+        marker=WAKE_DIR / "embedding_model.onnx",
+        dest=WAKE_DIR / "embedding_model.onnx",
+    ),
+    Asset(
+        name='Wake word: "hey jarvis" classifier',
+        url=OWW_BASE + "hey_jarvis_v0.1.onnx",
+        sha256="94a13cfe60075b132f6a472e7e462e8123ee70861bc3fb58434a73712ee0d2cb",
+        size=1_271_370,
+        marker=WAKE_DIR / "hey_jarvis_v0.1.onnx",
+        dest=WAKE_DIR / "hey_jarvis_v0.1.onnx",
+    ),
+    Asset(
+        name='Wake word: "alexa" classifier',
+        url=OWW_BASE + "alexa_v0.1.onnx",
+        sha256="6ff566a01d12670e8d9e3c59da32651db1575d17272a601b7f8a39283dfbae3e",
+        size=854_246,
+        marker=WAKE_DIR / "alexa_v0.1.onnx",
+        dest=WAKE_DIR / "alexa_v0.1.onnx",
     ),
 ]
 
@@ -209,7 +249,7 @@ def main() -> int:
     if args.verify:
         return verify_only()
 
-    print("Fetching Sentinel's voice assets (~85 MB, one time)")
+    print("Fetching Sentinel's voice and wake word assets (~89 MB, one time)")
 
     failed = [asset.name for asset in ASSETS if not install(asset, args.force)]
 
@@ -218,7 +258,7 @@ def main() -> int:
         print(f"{len(failed)} asset(s) could not be installed:")
         for name in failed:
             print(f"  - {name}")
-        print("\nText-to-speech will not work until these are in place.")
+        print("\nText-to-speech and/or the wake word will not work until these are in place.")
         print("The rest of the app runs fine without them.")
         return 1
 

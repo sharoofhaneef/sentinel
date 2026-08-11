@@ -8,6 +8,13 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
 ## [Unreleased]
 
 ### Added
+- **Wake word (opt-in).** Say "Hey Jarvis" and Sentinel raises its window,
+  listens until you stop talking, and sends what you said as an ordinary chat
+  turn — so memory, tools, and the spoken reply all work as if you had typed it.
+  Runs three small ONNX models at ~1.6% of one CPU core; **nothing is
+  transcribed until the phrase fires**. Off by default (`wake_word.enabled`),
+  and needs `python scripts/fetch_assets.py` for the ~3.7 MB of models. The
+  phrase is a config key, so swapping it later costs nothing at runtime
 - **Tray presence.** Closing the window now hides Sentinel to the notification
   area instead of quitting, so the heartbeat keeps running and reminders have
   somewhere to land. Reminders and greetings that fire while the window is

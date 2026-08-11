@@ -67,6 +67,21 @@ DEFAULTS = {
         "daily_greeting": True,
         "reminder_style": "llm",
     },
+    # Off by default, and deliberately so: this is the one feature that holds
+    # the microphone open indefinitely. Enabling it should be a decision someone
+    # made, not something that happened to them on first launch. It also needs
+    # `python scripts/fetch_assets.py` to have installed the three models.
+    # `threshold` is measured, not guessed - see docs/CONFIGURATION.md.
+    "wake_word": {
+        "enabled": False,
+        "model": "hey_jarvis_v0.1.onnx",
+        "threshold": 0.8,
+        "refractory_sec": 3.0,
+        "silence_sec": 1.0,
+        "silence_rms": 0.01,
+        "min_utterance_sec": 1.0,
+        "max_utterance_sec": 15.0,
+    },
     # The tray is what makes the heartbeat worth having: a reminder that fires
     # while the window is closed has somewhere to land. Turning `enabled` off
     # restores the plain behaviour where closing the window quits the app.
