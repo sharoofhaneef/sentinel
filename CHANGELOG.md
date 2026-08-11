@@ -40,6 +40,11 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - Removed a UTF-8 BOM from `requirements.lock` that made its first line unparseable
 
 ### Changed
+- `web_search` and `fetch_url` now require confirmation by default: a live test
+  showed the model searching the web unprompted on an ordinary personal
+  question, sending conversation-derived text off the machine. Outbound calls
+  are now explicitly user-approved, keeping the local-first promise literal;
+  remove them from `tools.confirm_required` to restore the old convenience
 - `requirements.txt` now bounds every dependency with a lower bound and a
   major-version cap, so a fresh install cannot silently pick up a breaking major
 - The database path is defined once, in `backend/config.py`. `memory_store`,

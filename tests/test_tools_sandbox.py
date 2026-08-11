@@ -103,12 +103,16 @@ class TestDefinitions:
     def test_destructive_tools_are_gated_by_default(self):
         from backend.config import DEFAULTS
 
-        # Widening this set is a security decision. The test exists to make it
-        # a deliberate one -- see docs/SECURITY.md.
+        # Changing this set is a security decision. The test exists to make it
+        # a deliberate one -- see docs/SECURITY.md. web_search and fetch_url
+        # joined deliberately (2026-08-11): they send conversation-derived text
+        # off the machine, and a live test showed the model doing so unprompted.
         assert set(DEFAULTS["tools"]["confirm_required"]) == {
             "write_file",
             "open_path",
             "run_command",
+            "web_search",
+            "fetch_url",
         }
 
     def test_gated_tools_actually_exist(self):

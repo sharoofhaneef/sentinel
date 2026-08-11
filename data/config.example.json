@@ -29,7 +29,7 @@
   "tools": {
     "enabled": true,
     "allowed_roots": ["C:\\Users\\YOUR_USERNAME"],
-    "confirm_required": ["write_file", "open_path", "run_command"],
+    "confirm_required": ["write_file", "open_path", "run_command", "web_search", "fetch_url"],
     "max_iterations": 6,
     "command_timeout_sec": 30,
     "confirm_timeout_sec": 120

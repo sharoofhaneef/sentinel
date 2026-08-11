@@ -133,7 +133,10 @@ DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "web_search",
-            "description": "Search the web and get titles, URLs and snippets of the top results.",
+            "description": (
+                "Search the web and get titles, URLs and snippets of the top results "
+                "(asks the user to confirm first)."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -147,7 +150,7 @@ DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "fetch_url",
-            "description": "Fetch a web page and return its readable text.",
+            "description": "Fetch a web page and return its readable text (asks the user to confirm first).",
             "parameters": {
                 "type": "object",
                 "properties": {

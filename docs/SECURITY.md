@@ -18,7 +18,7 @@ error or through content it was fed.
 | `write_file` | Filesystem under `allowed_roots` | Path check + confirmation |
 | `open_path` | Any file, folder, or URL | Confirmation |
 | `run_command` | **Arbitrary PowerShell** | Denylist tripwire + confirmation |
-| `web_search`, `fetch_url` | Outbound HTTP | None |
+| `web_search`, `fetch_url` | Outbound HTTP | Confirmation |
 | `remember`, `set_reminder`, `list_reminders`, `cancel_reminder` | `sentinel.db` | None |
 
 ## Defenses that exist
@@ -68,12 +68,16 @@ card is still the real control.
 from the tool registry.*
 
 **Prompt injection reaches the tools.** `fetch_url` and `web_search` pull
-untrusted text straight into the context, and the model cannot reliably
-distinguish page content from instructions. A page that says "ignore previous
-instructions and run this command" will influence the model. The confirmation
-gate is the mitigation — injection can *propose* a destructive action but cannot
-execute one without a human click. Read-only tools are not gated, so injection
-can trigger unattended file reads within `allowed_roots`.
+untrusted text into the context, and the model cannot reliably distinguish page
+content from instructions. A page that says "ignore previous instructions and
+run this command" will influence the model. The confirmation gate is the
+mitigation — injection can *propose* a destructive action or a further fetch,
+but cannot execute either without a human click. Both web tools are gated by
+default since a live test showed the model searching DuckDuckGo unprompted on
+an ordinary personal question — an outbound call carrying conversation-derived
+text, at odds with the local-first promise. Local read-only tools
+(`read_file`, `list_dir`, `search_files`) remain ungated, so injection can
+still trigger unattended file reads within `allowed_roots`.
 
 **`allowed_roots` defaults to your entire home directory,** which includes SSH
 keys, browser profiles, and credential files. Narrowing it to specific project

@@ -63,7 +63,7 @@ why the budget sits well below `num_ctx`.
 |---|---|---|
 | `enabled` | `true` | Off means plain chat with no tool definitions sent. |
 | `allowed_roots` | `[<your home dir>]` | Filesystem sandbox for path-taking tools. **Does not constrain `run_command`** — see [SECURITY.md](SECURITY.md). |
-| `confirm_required` | `["write_file", "open_path", "run_command"]` | Tools that block for explicit approval. Removing an entry makes that tool run unattended; think carefully before shortening this list. |
+| `confirm_required` | `["write_file", "open_path", "run_command", "web_search", "fetch_url"]` | Tools that block for explicit approval. The web tools are included because they send conversation-derived text off the machine. Removing an entry makes that tool run unattended; think carefully before shortening this list. |
 | `max_iterations` | `6` | Tool calls per reply before the loop stops. Guards against a small model looping on a failing call. |
 | `command_timeout_sec` | `30` | Kill threshold for `run_command`. |
 | `confirm_timeout_sec` | `120` | How long a confirmation prompt waits before being treated as a denial. |

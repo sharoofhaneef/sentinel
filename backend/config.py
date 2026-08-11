@@ -51,7 +51,12 @@ DEFAULTS = {
     "tools": {
         "enabled": True,
         "allowed_roots": [str(Path.home())],
-        "confirm_required": ["write_file", "open_path", "run_command"],
+        # Destructive tools, plus the two that send conversation-derived text
+        # off the machine. Gating the web keeps "no cloud calls that are not
+        # explicitly user-initiated" literally true - a live test showed the
+        # model searching DuckDuckGo unprompted on an ordinary personal
+        # question. Remove them here if you prefer convenience over that.
+        "confirm_required": ["write_file", "open_path", "run_command", "web_search", "fetch_url"],
         "max_iterations": 6,
         "command_timeout_sec": 30,
         "confirm_timeout_sec": 120,
