@@ -84,9 +84,12 @@ them, `chat.js` defines `inputEl` and `autosize` before `voice.js` uses them.
 | `chat.js` | Composer, streaming, tool cards, empty state |
 | `proactive.js` | `/ws/agent`: reminders, greetings, wake word states |
 
-**Layout.** The conversation gets a fixed reading measure (`--measure`, 68
-characters) centred in the window, and nothing is allowed to take width from
-it. Sessions and memory are overlay drawers rather than columns — as fixed
+**Layout.** The conversation gets a reading measure (`--measure`) centred in the
+window, and nothing is allowed to take width from it. The measure is
+`clamp(56ch, 76vw, 88ch)` rather than a flat character count: a fixed column
+strands a small window in whitespace, so it grows with the window and stops
+where prose would start to suffer. Sessions and memory are overlay drawers
+rather than columns — as fixed
 panels they cost 500px of a 1000px window before a word of the answer was
 drawn. The measure lives in `#messages`'s own padding, not in each child's
 `max-width`, so the content box *is* the column: that is what makes "align
