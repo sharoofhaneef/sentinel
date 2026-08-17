@@ -1,16 +1,26 @@
 name: CI
 
 on:
+  # Every branch, not just main. Scoped to main, a feature branch got no CI at
+  # all until someone opened a PR -- three commits were pushed here believing
+  # they were checked, and nothing had run. That is the same failure as the red
+  # build nobody read, only quieter: no build at all, on a branch that looked
+  # fine.
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Keyed on the branch name rather than the ref, so the `push` and
+# `pull_request` events for one push land in the same group and the newer run
+# cancels the older. `github.ref` differs between the two (refs/heads/x versus
+# refs/pull/N/merge), which would run the whole suite twice for every push to a
+# branch with an open PR.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
