@@ -40,22 +40,38 @@ nothing else changes. See
 
 ---
 
-## 3. `/api/chat`'s routing wiring is verified by live test only
-
-**Severity: Low** · `backend/server.py`
-
-`server.py` runs `init_db()` at module scope, so importing it from a test would
-touch the real `data/sentinel.db` — which the suite forbids. The auto-resolve
-step and the small-tier answer-time fallback therefore have no unit tests; they
-were exercised against a live demo server on a throwaway data dir instead.
-
-*Fix:* move `init_db()` into the lifespan handler so `TestClient` can import
-the app against a patched `config.DB_PATH`, then cover the routing wiring
-properly.
-
----
-
 ## Fixed
+
+### ✅ `/api/chat`'s routing wiring was verified by live test only
+*Was: #3, Low* · `backend/server.py`, `backend/tts.py`, `backend/stt.py`
+
+`server.py` created its tables at module scope, so importing it from a test
+would have written to the real `data/sentinel.db` — which the suite forbids.
+The auto-resolve step and the small-tier answer-time fallback therefore had no
+unit tests at all; they were exercised against a live demo server on a throwaway
+data dir and nothing else.
+
+The three `init_db()` calls now run in the lifespan handler, which is still
+before the first request but late enough for a test to point `config.DB_PATH` at
+a `tmp_path` first. `tests/test_server_routing.py` covers the wiring: nine tests
+over what gets routed, what the frontend is told, and which failures are retried.
+
+Making the app importable exposed two more import-time side effects, both fixed
+the same way — by moving the work into the lifespan or the first call:
+
+- `tts.py` opened the **output audio device at import**, so importing the app
+  connected the speakers and started a PortAudio callback thread. The warm-up is
+  now `tts.warm_up()`, called from the lifespan. Same startup behaviour for a
+  real user, none of it for anything that merely imports the module.
+- `stt.py` imported `faster_whisper` at module scope, putting ctranslate2 and
+  onnxruntime — ~100 MB of inference stack — in the import graph of every
+  consumer. The import moved inside `_get_model()`, next to the lazy
+  construction that was already there for the same reason.
+
+The pattern is the one [ADR-0007](adr/0007-tray-on-its-own-message-pump.md) and
+the nvml fix below keep landing on: **import should define, startup should do.**
+Every time that slipped, the cost showed up somewhere other than where the code
+was written.
 
 ### ✅ CI had never passed, and the test step had never run
 *Was: unreported* · `.github/workflows/ci.yml`, `pyproject.toml`

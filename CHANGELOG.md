@@ -54,6 +54,13 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
   protocol with a documented chunk contract, rather than an Ollama-only method
   the agent loop depended on
 - Removed a UTF-8 BOM from `requirements.lock` that made its first line unparseable
+- Importing the app no longer connects the speakers. `tts.py` opened its output
+  stream at module scope, so anything that imported the module — including, now,
+  the test suite — started a PortAudio callback thread. The warm-up moved to
+  `tts.warm_up()` in the server lifespan; a real user's startup is unchanged
+- `stt.py` imports `faster_whisper` inside `_get_model()` rather than at module
+  scope, keeping ctranslate2 and onnxruntime out of the import graph of every
+  consumer of `server.py`
 
 ### Changed
 - `web_search` and `fetch_url` now require confirmation by default: a live test
@@ -68,8 +75,16 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
   computing their own, so redirecting the database is a one-line patch
 - Cleared the ruff and mypy baselines entirely — no per-module suppressions
   remain, and CI lints, formats, and type-checks the whole repository
+- Schema creation moved from `server.py`'s module scope into its lifespan
+  handler. It still runs before the first request, but importing the app no
+  longer writes to `data/sentinel.db` — which is what let `/api/chat`'s routing
+  wiring get real tests instead of live testing only
 
 ### Added
+- Tests for `/api/chat` itself: that "Auto" is resolved and announced before the
+  answer streams, that an explicitly picked model is never routed, that the
+  small tier runs without tool definitions, and that a small-tier failure is
+  retried on the 7B only when nothing has been streamed yet
 - Documentation coverage is now enforced by tests: a new tool that is missing
   from `SECURITY.md`, or a config key missing from `CONFIGURATION.md`, fails the
   build. Broken relative links between docs fail too
