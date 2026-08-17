@@ -34,6 +34,9 @@
     "command_timeout_sec": 30,
     "confirm_timeout_sec": 120
   },
+  "tts": {
+    "gain": 1.6
+  },
   "heartbeat": {
     "enabled": true,
     "tick_seconds": 20,

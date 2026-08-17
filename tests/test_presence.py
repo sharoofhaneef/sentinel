@@ -137,3 +137,49 @@ class TestBroadcastNotifies:
         payload = {"type": "message", "kind": "reminder", "text": "stand up"}
         await heartbeat.broadcast(payload)
         assert heartbeat._outbox == [payload]
+
+
+class TestSingleInstanceGuard:
+    """`/api/present` — the endpoint a second launch calls instead of starting.
+
+    The interesting failure is not the logic, which is one line, but the wiring:
+    `StaticFiles` is mounted at `/` as a catch-all, so a router included after it
+    404s and the guard would silently never fire. Hence one test over real HTTP.
+    """
+
+    @pytest.fixture(autouse=True)
+    def clean_activator(self):
+        presence.register_activator(None)
+        yield
+        presence.register_activator(None)
+
+    def test_present_raises_the_window_and_says_so(self):
+        calls = []
+        presence.register_activator(lambda: calls.append(1))
+        assert presence.present() == {"raised": True}
+        assert len(calls) == 1
+
+    def test_present_reports_false_when_headless(self):
+        """No activator is the demo server and the test suite: nothing to raise, so
+        the caller must start its own window rather than exit into nothing."""
+        assert presence.present() == {"raised": False}
+
+    def test_present_reports_false_when_raising_fails(self):
+        def broken():
+            raise RuntimeError("no window handle")
+
+        presence.register_activator(broken)
+        assert presence.present() == {"raised": False}
+
+    def test_the_route_is_mounted_ahead_of_the_static_catch_all(self):
+        from fastapi.testclient import TestClient
+
+        from backend import server
+
+        presence.register_activator(lambda: None)
+        # Not used as a context manager on purpose: that would run the lifespan, and
+        # the schema it creates would land in the user's real sentinel.db. Routing is
+        # resolved without it.
+        resp = TestClient(server.app).post("/api/present")
+        assert resp.status_code == 200
+        assert resp.json() == {"raised": True}

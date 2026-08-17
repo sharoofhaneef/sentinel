@@ -1,15 +1,16 @@
 import asyncio
-import io
+import json
 import subprocess
 import threading
 import time
-import wave
 from pathlib import Path
 
 import numpy as np
 import sounddevice as sd
 from fastapi import APIRouter
 from pydantic import BaseModel
+
+from backend import config
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 PIPER_BIN = BASE_DIR / "backend" / "bin" / "piper" / "piper.exe"
@@ -28,7 +29,10 @@ _lock = threading.Lock()
 _buffer = np.zeros(0, dtype="int16")
 _stream = None
 _device_rate = 0
+_model_rate_cache: int | None = None
 KEEPALIVE_AMP = 16
+# Level above which _apply_gain switches from linear to tanh compression.
+KNEE = 0.7
 
 
 def _callback(outdata, frames, time_info, status):
@@ -71,18 +75,58 @@ def _resample(samples: np.ndarray, src_rate: int, dst_rate: int) -> np.ndarray:
     return np.clip(np.round(resampled), -32768, 32767).astype("int16")
 
 
+def _model_rate() -> int:
+    """Sample rate of the voice model, from its sidecar JSON.
+
+    With `--output_raw` there is no WAV header to read the rate out of, and the rate
+    is a property of the model anyway. Cached: it never changes for a given voice.
+    """
+    global _model_rate_cache
+    if _model_rate_cache is None:
+        sidecar = json.loads(Path(f"{VOICE_MODEL}.json").read_text(encoding="utf-8"))
+        _model_rate_cache = int(sidecar["audio"]["sample_rate"])
+    return _model_rate_cache
+
+
 def synthesize(text: str) -> tuple[np.ndarray, int]:
+    # `--output_raw`, NOT `--output_file -`. Piper writes the WAV to stdout through a
+    # TEXT-mode handle on Windows, so the CRT inserts 0x0D ahead of every 0x0A byte in
+    # the PCM and shifts every sample after it. It is not subtle once measured: all
+    # 1894 of the 0x0A bytes in one utterance came back preceded by 0x0D (a real
+    # binary stream hits that by chance ~0.4% of the time), which moved 64% of the
+    # signal's energy above 3 kHz where clean speech keeps ~85% below 1 kHz. It played
+    # as loud hiss with the words buried under it - audible, but not intelligible.
+    # `--output_raw` goes out over a binary handle and is byte-clean; it also saves
+    # parsing a header we would only throw away.
     result = subprocess.run(
-        [str(PIPER_BIN), "--model", str(VOICE_MODEL), "--output_file", "-"],
+        [str(PIPER_BIN), "--model", str(VOICE_MODEL), "--output_raw"],
         input=text.encode("utf-8"),
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         check=True,
     )
-    with wave.open(io.BytesIO(result.stdout), "rb") as wav:
-        rate = wav.getframerate()
-        pcm = wav.readframes(wav.getnframes())
-    return np.frombuffer(pcm, dtype="<i2"), rate
+    # Drop a torn trailing byte rather than letting frombuffer raise on odd lengths.
+    pcm = result.stdout
+    return np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype="<i2"), _model_rate()
+
+
+def _apply_gain(samples: np.ndarray, gain: float) -> np.ndarray:
+    """Raise the playback level without clipping.
+
+    Piper's speech has a healthy ~16.7 dB crest factor but already peaks at full
+    scale, so there is no room for plain multiplication - x1.5 hard-clipped 655
+    samples in testing. Above the knee the signal goes through tanh, which
+    asymptotes to 1.0 and therefore cannot overshoot however high the gain goes.
+    At the default x1.6 that buys ~3.9 dB with 2% of samples touched and nothing
+    hard-clipped, which is the difference between "quiet" and "comfortable" on the
+    laptop's own speakers.
+    """
+    if gain == 1.0 or len(samples) == 0:
+        return samples.astype("int16")
+    x = samples.astype(np.float64) / 32768.0 * gain
+    hot = np.abs(x) > KNEE
+    x[hot] = np.sign(x[hot]) * (KNEE + (1 - KNEE) * np.tanh((np.abs(x[hot]) - KNEE) / (1 - KNEE)))
+    return np.clip(np.round(x * 32767), -32768, 32767).astype("int16")
 
 
 def synthesize_and_play(text: str) -> None:
@@ -93,7 +137,10 @@ def synthesize_and_play(text: str) -> None:
     except Exception as err:
         print(f"[tts] could not open output stream: {err}")
         return
-    playable = _resample(samples, src_rate, device_rate)
+    gain = float(config.cfg().get("tts", {}).get("gain", 1.0))
+    # Gain before resampling: linear interpolation only ever returns a value between
+    # two neighbouring samples, so it cannot push a limited signal back over the rail.
+    playable = _resample(_apply_gain(samples, gain), src_rate, device_rate)
     with _lock:
         _buffer = np.concatenate([_buffer, playable])
         backlog = len(_buffer)

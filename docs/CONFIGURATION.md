@@ -82,6 +82,14 @@ model pick bypasses routing entirely. See
 Every router failure — timeout, missing model, malformed JSON — routes to
 `chat_default`. Routing can cost latency; it can never cost answer quality.
 
+## `tts`
+
+Spoken replies, synthesized by piper on the CPU and played through PortAudio.
+
+| Key | Default | Notes |
+|---|---|---|
+| `gain` | `1.6` | Playback boost for spoken replies. Piper's own level (`1.0`) is correct but quiet on laptop speakers: it measures −16.7 dBFS RMS with peaks already at full scale, so there is **no headroom for plain multiplication** — a naive ×1.5 hard-clipped 655 samples in a 6-second utterance. The gain therefore runs through a soft-knee limiter (`tanh` above 0.7 of full scale), which asymptotes to 1.0 and so cannot overshoot at any setting. At `1.6` that lifts speech by +3.8 dB with ~2% of samples touched and nothing clipped. Values up to `~2.0` stay clean; past `2.5` the compression starts to be audible on sustained vowels. `1.0` disables the processing entirely. |
+
 ## `heartbeat`
 
 | Key | Default | Notes |

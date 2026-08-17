@@ -16,6 +16,7 @@ from backend import (
     heartbeat,
     memory_store,
     memory_worker,
+    presence,
     reminders,
     routing,
     sessions_store,
@@ -120,6 +121,7 @@ app.include_router(hardware_monitor.router)
 app.include_router(sessions_store.router)
 app.include_router(stt.router)
 app.include_router(tts.router)
+app.include_router(presence.router)
 
 # Static frontend must be mounted last - it's a catch-all for "/".
 app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
