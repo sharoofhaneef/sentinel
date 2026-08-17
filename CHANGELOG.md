@@ -114,7 +114,8 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - **The interface was rebuilt around the conversation.** Sessions and memory
   were fixed columns costing 500px of a 1000px window before a word of the
   answer was drawn; they are overlay drawers now, and the conversation gets a
-  centred reading measure of ~68 characters. Assistant replies lost their
+  centred reading measure that grows with the window and stops at 88
+  characters, so a small window is not stranded in whitespace. Assistant replies lost their
   bubble — a long answer with headings, lists and code inside a rounded box
   reads like a quotation of itself — while the user's messages keep theirs.
   Hardware telemetry moved from a strip above the first message to a status bar

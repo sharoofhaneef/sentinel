@@ -29,9 +29,14 @@
   --warn: #e0b341;
   --danger: #ef6b6b;
 
-  /* ~68 characters is the line length prose stays comfortable at. Everything
-     in the message column is capped to it, including code blocks. */
-  --measure: 68ch;
+  /* The reading column. A flat character count reads well but strands a small
+     window in whitespace: at 68ch a 1000px window spent 225px a side on empty
+     margin. The clamp lets a narrow window keep proportionally tighter margins
+     while a wide one still stops at a comfortable line length, so the column
+     grows with the window until prose would start to suffer and then holds.
+     The upper bound is deliberately past the 66-80ch prose ideal: most of what
+     lands here is technical, and code blocks and tool cards share the column. */
+  --measure: clamp(56ch, 76vw, 88ch);
   --radius: 10px;
   --topbar-h: 52px;
   --status-h: 26px;
