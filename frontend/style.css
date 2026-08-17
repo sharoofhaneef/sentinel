@@ -1,13 +1,44 @@
+/* Sentinel UI.
+ *
+ * Layout rule that drives everything else: the conversation is the product, so
+ * it gets a fixed reading measure in the centre of the window and nothing is
+ * allowed to take width away from it. Sessions and memory used to be permanent
+ * columns costing 500px of a 1000px window; they are drawers now.
+ */
+
 :root {
   color-scheme: dark;
-  --bg: #1a1a1e;
-  --panel: #232328;
-  --border: #33333a;
-  --text: #e8e8ea;
-  --muted: #8a8a92;
-  --accent: #5b8def;
-  --user-bubble: #2b3a55;
-  --assistant-bubble: #26262c;
+
+  --bg: #0f1012;
+  --surface: #16171b;
+  --surface-2: #1d1f24;
+  --surface-3: #24262d;
+  --border: #292c34;
+  --border-soft: #202329;
+
+  --text: #e7e8ec;
+  --muted: #9096a1;
+  --faint: #626873;
+
+  --accent: #6a9bff;
+  --accent-soft: rgba(106, 155, 255, 0.14);
+  --accent-line: rgba(106, 155, 255, 0.35);
+  --user-bubble: #23304d;
+
+  --ok: #4ec98c;
+  --warn: #e0b341;
+  --danger: #ef6b6b;
+
+  /* ~68 characters is the line length prose stays comfortable at. Everything
+     in the message column is capped to it, including code blocks. */
+  --measure: 68ch;
+  --radius: 10px;
+  --topbar-h: 52px;
+  --status-h: 26px;
+  /* Total width the message list reserves for its scrollbar, measured at
+     runtime by chat.js. WebView2 uses classic scrollbars that take real layout
+     width, so without this the composer sits wider than the column above it. */
+  --sbw: 0px;
 }
 
 * { box-sizing: border-box; }
@@ -15,46 +46,196 @@
 html, body {
   margin: 0;
   height: 100%;
+  overflow: hidden;
   background: var(--bg);
   color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
 }
 
-#app {
+#icons { display: none; }
+
+/* The `hidden` attribute must beat every `display` rule in this file. Its own
+   UA style is only `display: none`, so any component rule that sets a display
+   silently defeats it -- which is exactly how the old memory panel ended up
+   permanently on screen and permanently empty: CSS showed it while the
+   JavaScript that fills it still believed it was hidden. */
+[hidden] { display: none !important; }
+
+.icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- shell --- */
+
+#app, #main {
   height: 100vh;
 }
 
-#layout {
+#main {
   display: flex;
-  height: 100vh;
+  flex-direction: column;
+  min-width: 0;
 }
 
-#sidebar {
-  width: 220px;
+/* ---------------------------------------------------------------- topbar -- */
+
+#topbar {
+  height: var(--topbar-h);
   flex-shrink: 0;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  background: var(--panel);
-  border-right: 1px solid var(--border);
-  overflow-y: auto;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
 }
 
-#new-chat-btn {
-  background: var(--accent);
-  color: white;
-  border: none;
-  border-radius: 6px;
-  padding: 8px 10px;
-  cursor: pointer;
+#brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   font-weight: 600;
+  letter-spacing: 0.01em;
 }
 
-#session-list {
+#brand-name {
+  font-size: 14px;
+}
+
+#topbar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#model-select {
+  max-width: 230px;
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+}
+#model-select:hover { color: var(--text); border-color: var(--surface-3); }
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.icon-btn:hover { background: var(--surface-2); color: var(--text); }
+.icon-btn.active { color: var(--accent); background: var(--accent-soft); }
+
+/* ---------------------------------------------------------------- drawers - */
+
+#scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgba(0, 0, 0, 0.5);
+  animation: fade-in 0.15s ease;
+}
+
+@keyframes fade-in { from { opacity: 0; } }
+
+.drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  z-index: 21;
+  width: 300px;
+  max-width: 84vw;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  background: var(--surface);
+  animation: slide-in 0.18s ease;
+}
+
+#sessions-drawer {
+  left: 0;
+  border-right: 1px solid var(--border);
+}
+
+#memory-drawer {
+  right: 0;
+  border-left: 1px solid var(--border);
+  --slide-from: 100%;
+}
+
+@keyframes slide-in {
+  from { transform: translateX(var(--slide-from, -100%)); }
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--topbar-h);
+  flex-shrink: 0;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.drawer-head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.primary-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: var(--accent);
+  color: #0d1220;
+  border: none;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.primary-btn:hover { filter: brightness(1.08); }
+
+#new-chat-btn { margin: 12px; }
+
+/* ---------------------------------------------------------------- sessions- */
+
+#session-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 8px 12px;
 }
 
 .session-item {
@@ -62,384 +243,149 @@ html, body {
   align-items: center;
   gap: 6px;
   padding: 8px 10px;
-  border-radius: 6px;
+  border-radius: 8px;
   cursor: pointer;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 13.5px;
 }
-
-.session-item:hover { background: var(--bg); color: var(--text); }
-.session-item.active { background: var(--bg); color: var(--text); border: 1px solid var(--accent); }
+.session-item:hover { background: var(--surface-2); color: var(--text); }
+.session-item.active { background: var(--accent-soft); color: var(--text); }
 
 .session-title {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .session-delete {
+  display: grid;
+  place-items: center;
   background: none;
   border: none;
-  color: var(--muted);
+  color: var(--faint);
   cursor: pointer;
-  padding: 0 4px;
-  font-size: 14px;
-  line-height: 1;
-}
-.session-delete:hover { color: #e05252; }
-
-#chat-col {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-}
-
-header {
-  display: flex;
-  gap: 8px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
-  background: var(--panel);
-}
-
-#model-select {
-  flex: 1;
-  background: var(--bg);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 6px 8px;
-}
-
-#clear-btn, #voice-toggle {
-  background: transparent;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 6px 12px;
-  cursor: pointer;
-}
-#clear-btn:hover, #voice-toggle:hover { color: var(--text); border-color: var(--muted); }
-#voice-toggle.active {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
-#mic-btn {
-  background: transparent;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0 14px;
-  cursor: pointer;
-  font-size: 16px;
-}
-#mic-btn:hover { color: var(--text); border-color: var(--muted); }
-#mic-btn.recording {
-  color: #e05252;
-  border-color: #e05252;
-  animation: mic-pulse 1.2s ease-in-out infinite;
-}
-
-@keyframes mic-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-
-#hud {
-  display: flex;
-  gap: 16px;
-  padding: 6px 14px;
-  border-bottom: 1px solid var(--border);
-  background: var(--panel);
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.hud-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.hud-bar {
-  width: 60px;
-  height: 5px;
-  background: var(--bg);
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.hud-fill {
-  height: 100%;
-  width: 0%;
-  background: var(--accent);
-  transition: width 0.4s ease;
-}
-
-main#messages {
-  flex: 1;
-  overflow-y: auto;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.msg {
-  max-width: 75%;
-  padding: 10px 14px;
-  border-radius: 12px;
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  line-height: 1.45;
-}
-
-.msg.user {
-  align-self: flex-end;
-  background: var(--user-bubble);
-  border-bottom-right-radius: 3px;
-}
-
-.msg.assistant {
-  align-self: flex-start;
-  background: var(--assistant-bubble);
-  border-bottom-left-radius: 3px;
-}
-
-.msg.assistant.proactive {
-  border: 1px solid var(--accent);
-  box-shadow: 0 0 12px rgba(91, 141, 239, 0.25);
-}
-
-/* Wake word listening cue. Collapsed to zero height when idle rather than
-   display:none, so appearing does not shove the composer down the screen. */
-#wake-indicator {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow: hidden;
-  height: 0;
+  padding: 2px;
+  border-radius: 5px;
   opacity: 0;
-  padding: 0 14px;
-  color: var(--accent);
-  font-size: 13px;
-  transition: height 0.15s ease, opacity 0.15s ease;
 }
+.session-item:hover .session-delete { opacity: 1; }
+.session-delete:hover { color: var(--danger); background: var(--surface-3); }
+.session-delete .icon { width: 15px; height: 15px; }
 
-#wake-indicator.visible {
-  height: 30px;
-  opacity: 1;
-}
-
-.wake-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 8px var(--accent);
-  animation: wake-pulse 1.1s ease-in-out infinite;
-}
-
-@keyframes wake-pulse {
-  50% { opacity: 0.25; transform: scale(0.75); }
-}
-
-.msg.assistant.pending::after {
-  content: "▍";
-  animation: blink 1s steps(2) infinite;
-  color: var(--muted);
-}
-
-@keyframes blink { 50% { opacity: 0; } }
-
-.msg pre {
-  position: relative;
-  border-radius: 8px;
-  overflow-x: auto;
-  padding: 12px;
-  margin: 6px 0;
-}
-
-.msg pre code.hljs {
-  background: transparent;
-  padding: 0;
-}
-
-.copy-btn {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 2px 8px;
-  font-size: 11px;
-  cursor: pointer;
-}
-.copy-btn:hover { color: var(--text); }
-
-footer {
-  display: flex;
-  gap: 8px;
-  padding: 12px 14px;
-  border-top: 1px solid var(--border);
-  background: var(--panel);
-}
-
-#input {
-  flex: 1;
-  resize: none;
-  background: var(--bg);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 12px;
-  font-family: inherit;
-  font-size: 14px;
-}
-#input:focus { outline: none; border-color: var(--accent); }
-
-#send-btn {
-  background: var(--accent);
-  color: white;
-  border: none;
-  border-radius: 8px;
-  padding: 0 20px;
-  cursor: pointer;
-  font-weight: 600;
-}
-#send-btn:disabled { opacity: 0.5; cursor: default; }
-
-#memory-btn {
-  background: transparent;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 6px 12px;
-  cursor: pointer;
-}
-#memory-btn:hover { color: var(--text); border-color: var(--muted); }
-
-#memory-panel {
-  width: 280px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--panel);
-  border-left: 1px solid var(--border);
-}
-
-#memory-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
-  font-weight: 600;
-}
-
-#memory-close {
-  background: none;
-  border: none;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 16px;
-}
-#memory-close:hover { color: var(--text); }
+/* ---------------------------------------------------------------- memory --- */
 
 #memory-tabs {
   display: flex;
   gap: 4px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-soft);
 }
 
 .memory-tab {
   flex: 1;
   background: transparent;
   color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 5px 0;
-  cursor: pointer;
+  border: none;
+  border-radius: 7px;
+  padding: 6px 4px;
+  font-family: inherit;
   font-size: 12px;
+  cursor: pointer;
 }
-.memory-tab.active { color: var(--accent); border-color: var(--accent); }
+.memory-tab:hover { background: var(--surface-2); color: var(--text); }
+.memory-tab.active { background: var(--surface-3); color: var(--text); font-weight: 600; }
 
 #memory-warning {
-  margin: 8px 10px 0;
-  padding: 8px 10px;
-  border: 1px solid #a3742a;
-  border-radius: 6px;
-  color: #d9a84e;
-  font-size: 11px;
+  margin: 10px 12px 0;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: rgba(224, 179, 65, 0.1);
+  border: 1px solid rgba(224, 179, 65, 0.28);
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 1.5;
 }
+#memory-warning code { color: inherit; background: rgba(0, 0, 0, 0.25); }
 
 #memory-list {
   flex: 1;
   overflow-y: auto;
-  padding: 10px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-
-.memory-empty {
-  color: var(--muted);
-  font-size: 12px;
-  text-align: center;
-  padding: 20px 0;
+  gap: 7px;
 }
 
 .memory-item {
   display: flex;
-  gap: 6px;
   align-items: flex-start;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 10px;
-  font-size: 12px;
-  line-height: 1.4;
+  gap: 6px;
+  padding: 9px 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-soft);
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
-.memory-content { flex: 1; word-wrap: break-word; min-width: 0; }
+.memory-content { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 .memory-item textarea {
   flex: 1;
-  background: var(--panel);
+  background: var(--bg);
   color: var(--text);
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-line);
   border-radius: 6px;
-  padding: 6px;
+  padding: 6px 8px;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 13px;
   resize: vertical;
-  min-width: 0;
 }
 
-.memory-actions { display: flex; gap: 2px; }
+.memory-actions {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+}
+.memory-item:hover .memory-actions, .memory-item:focus-within .memory-actions { opacity: 1; }
 
 .memory-actions button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
   background: none;
   border: none;
-  color: var(--muted);
+  border-radius: 5px;
+  color: var(--faint);
   cursor: pointer;
-  padding: 0 3px;
-  font-size: 13px;
 }
-.memory-actions button:hover { color: var(--text); }
+.memory-actions button:hover { color: var(--text); background: var(--surface-3); }
+.memory-actions .icon { width: 14px; height: 14px; }
+.memory-actions .forget:hover { color: var(--danger); }
+
+.memory-due {
+  display: block;
+  color: var(--accent);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 2px;
+}
+
+.memory-empty {
+  color: var(--faint);
+  font-size: 13px;
+  text-align: center;
+  padding: 28px 12px;
+}
 
 #memory-add {
   display: flex;
-  gap: 6px;
-  padding: 10px;
-  border-top: 1px solid var(--border);
+  gap: 7px;
+  padding: 12px;
+  border-top: 1px solid var(--border-soft);
 }
 
 #memory-add-input {
@@ -448,121 +394,463 @@ footer {
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 6px 8px;
-  font-size: 12px;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 13px;
 }
-#memory-add-input:focus { outline: none; border-color: var(--accent); }
-
-#memory-add-btn {
-  background: var(--accent);
-  color: white;
-  border: none;
-  border-radius: 6px;
-  padding: 0 12px;
-  cursor: pointer;
-  font-size: 12px;
-}
+#memory-add-input:focus { outline: none; border-color: var(--accent-line); }
 
 #memory-toast {
   position: fixed;
-  bottom: 20px;
-  right: 20px;
-  background: var(--panel);
-  color: var(--accent);
-  border: 1px solid var(--accent);
-  border-radius: 8px;
+  /* Clears the status bar and the whole composer. At 54px it landed on top of
+     the placeholder text, which is where the eye is when a reply just ended. */
+  bottom: calc(var(--status-h) + 84px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
   padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  border: 1px solid var(--accent-line);
+  color: var(--text);
+  font-size: 12.5px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+/* --------------------------------------------------------------- messages - */
+
+/* The measure lives in the container's padding, not in each child's max-width.
+   That makes the content box *itself* exactly one column wide, so "align right"
+   on a user bubble means the column's right edge rather than the window's - and
+   every child shares one left edge without repeating the rule.
+   `both-edges` keeps the column centred when a scrollbar appears. */
+#messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
+  scroll-behavior: smooth;
+  padding: 26px max(20px, calc((100% - var(--measure)) / 2)) 8px;
+}
+
+#messages > * { max-width: 100%; }
+
+.msg {
+  overflow-wrap: anywhere;
+}
+
+.msg.user {
+  width: fit-content;
+  max-width: 82%;
+  margin-inline: auto 0; /* the column's right edge, because the column is the content box */
+  margin-block: 22px 4px;
+  padding: 9px 14px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--user-bubble);
+}
+
+/* The assistant gets no bubble on purpose. A long answer with headings, lists
+   and code inside a rounded box reads like a quotation of itself; plain text on
+   the page reads like an answer. */
+.msg.assistant {
+  margin-block: 6px 26px;
+  color: var(--text);
+}
+
+.msg.assistant > *:first-child { margin-top: 0; }
+.msg.assistant > *:last-child { margin-bottom: 0; }
+
+.msg.assistant.proactive {
+  border-left: 2px solid var(--accent);
+  padding-left: 14px;
+}
+
+.msg.assistant.pending::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 15px;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--accent);
+  animation: blink 1s steps(2) infinite;
+}
+
+@keyframes blink { 50% { opacity: 0; } }
+
+/* --------------------------------------------------------- message markup - */
+
+.msg p { margin: 0 0 0.85em; }
+.msg > p:last-child { margin-bottom: 0; }
+
+.msg h2, .msg h3, .msg h4, .msg h5 {
+  margin: 1.4em 0 0.5em;
+  line-height: 1.3;
+  font-weight: 650;
+}
+.msg h2 { font-size: 1.2em; }
+.msg h3 { font-size: 1.08em; }
+.msg h4, .msg h5 { font-size: 1em; color: var(--muted); }
+
+.msg ul, .msg ol {
+  margin: 0 0 0.85em;
+  padding-left: 1.35em;
+}
+.msg li { margin-bottom: 0.3em; }
+.msg li::marker { color: var(--faint); }
+
+.msg blockquote {
+  margin: 0 0 0.85em;
+  padding: 2px 0 2px 14px;
+  border-left: 2px solid var(--border);
+  color: var(--muted);
+}
+
+.msg hr {
+  margin: 1.4em 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+.msg a { color: var(--accent); text-decoration-color: var(--accent-line); }
+.msg strong { font-weight: 650; color: #f2f3f6; }
+.msg del { color: var(--faint); }
+
+.msg code {
+  padding: 0.13em 0.4em;
+  border-radius: 5px;
+  background: var(--surface-3);
+  font-family: ui-monospace, "Cascadia Code", "Consolas", monospace;
+  font-size: 0.88em;
+}
+
+.msg pre {
+  position: relative;
+  margin: 0 0 0.9em;
+  padding: 13px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  background: var(--surface-2);
   font-size: 13px;
-  z-index: 100;
+  line-height: 1.55;
+}
+.msg pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+.msg pre code.hljs { background: transparent; padding: 0; }
+
+.copy-btn {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: var(--surface-3);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.msg pre:hover .copy-btn, .copy-btn:focus-visible { opacity: 1; }
+.copy-btn:hover { color: var(--text); }
+
+/* ------------------------------------------------------- agent transparency */
+
+/* These three tell the user what the agent actually did. They used to be
+   invisible in practice; they are deliberately quiet but legible now. */
+
+.route-badge, .recall-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-block: 14px 0;
+  color: var(--faint);
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
 }
 
-.recall-chip {
-  align-self: flex-start;
-  color: var(--muted);
-  font-size: 11px;
-  padding: 0 4px;
+.route-badge::before, .recall-chip::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
-.route-badge {
-  align-self: flex-start;
-  color: var(--muted);
-  font-size: 11px;
-  padding: 0 4px;
-}
+.recall-chip { color: var(--accent); opacity: 0.75; }
 
 .tool-card {
-  align-self: flex-start;
-  max-width: 75%;
-  background: var(--bg);
-  border: 1px dashed var(--border);
-  border-radius: 10px;
-  padding: 8px 12px;
-  font-size: 12px;
+  margin-block: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
 }
 
 .tool-head {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding: 9px 12px;
+  font-size: 12.5px;
 }
 
 .tool-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  font-family: ui-monospace, "Cascadia Code", "Consolas", monospace;
 }
 
-.tool-status { color: var(--muted); }
-.tool-status.ok { color: #5fbf77; }
-.tool-status.denied { color: #e05252; }
-.tool-status.error { color: #d9a84e; }
+.tool-status { color: var(--faint); font-size: 12px; }
+.tool-status.ok { color: var(--ok); }
+.tool-status.denied { color: var(--muted); }
+.tool-status.error { color: var(--danger); }
+
+.tool-args, .tool-result {
+  margin: 0;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border-soft);
+  background: var(--bg);
+  color: var(--muted);
+  font-family: ui-monospace, "Cascadia Code", "Consolas", monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+/* The gate. Amber, because it is the one place the UI asks for a decision. */
+.tool-card:has(.tool-confirm) {
+  border-color: rgba(224, 179, 65, 0.4);
+}
 
 .tool-confirm {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
-  color: var(--text);
+  padding: 10px 12px;
+  border-top: 1px solid var(--border-soft);
+  background: rgba(224, 179, 65, 0.07);
+  font-size: 12.5px;
 }
+.tool-confirm span { flex: 1; color: var(--warn); }
 
 .tool-confirm button {
-  border: none;
-  border-radius: 6px;
-  padding: 4px 14px;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-}
-.tool-confirm button:disabled { opacity: 0.4; cursor: default; }
-.confirm-allow { background: var(--accent); color: white; }
-.confirm-deny { background: transparent; color: #e05252; border: 1px solid #e05252 !important; }
-
-/* Full arguments shown while a confirmation is pending - same shape as
-   .tool-result, but in the text color: this is the thing being approved. */
-.tool-args {
-  margin-top: 6px;
-  padding: 6px 8px;
-  background: var(--assistant-bubble);
-  border-radius: 6px;
+  padding: 5px 14px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
   color: var(--text);
-  font-family: Consolas, monospace;
-  font-size: 11px;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 120px;
-  overflow-y: auto;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tool-confirm button:disabled { opacity: 0.45; cursor: default; }
+.confirm-allow { border-color: var(--accent-line); color: var(--accent); }
+.confirm-allow:hover:not(:disabled) { background: var(--accent-soft); }
+.confirm-deny:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
+
+/* ------------------------------------------------------------ empty state - */
+
+#empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 8vh 0 0;
 }
 
-.tool-result {
-  margin-top: 6px;
-  padding: 6px 8px;
-  background: var(--assistant-bubble);
-  border-radius: 6px;
+.empty-orb {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #8fb4ff, var(--accent) 62%, #2f5bb5);
+  box-shadow: 0 0 26px rgba(106, 155, 255, 0.35);
+}
+
+#empty-state h1 {
+  margin: 16px 0 4px;
+  font-size: 21px;
+  font-weight: 650;
+}
+
+.empty-sub {
+  margin: 0 0 28px;
+  max-width: 42ch;
   color: var(--muted);
-  font-family: Consolas, monospace;
-  font-size: 11px;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 120px;
+  font-size: 13.5px;
+}
+
+#empty-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.empty-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 11px 14px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.empty-card:hover { background: var(--surface-2); border-color: var(--accent-line); }
+.empty-card strong { color: var(--text); font-size: 13px; font-weight: 600; }
+
+/* --------------------------------------------------------- wake indicator - */
+
+/* Collapsed to zero height rather than display:none, so appearing does not
+   shove the composer down the screen. */
+#wake-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  overflow: hidden;
+  height: 0;
+  opacity: 0;
+  color: var(--accent);
+  font-size: 12.5px;
+  transition: height 0.15s ease, opacity 0.15s ease;
+}
+#wake-indicator.visible { height: 28px; opacity: 1; }
+
+.wake-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  animation: wake-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes wake-pulse { 50% { opacity: 0.25; transform: scale(0.7); } }
+
+/* --------------------------------------------------------------- composer - */
+
+/* Same expression as #messages plus half the reserved scrollbar on each side,
+   so the composer sits on exactly the column's edges rather than near them. */
+#composer {
+  flex-shrink: 0;
+  padding: 8px max(20px, calc((100% - var(--measure)) / 2 + var(--sbw) / 2)) 14px;
+}
+
+#composer-inner {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 6px 6px 6px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  transition: border-color 0.12s ease;
+}
+#composer-inner:focus-within { border-color: var(--accent-line); }
+
+#input {
+  flex: 1;
+  min-width: 0;
+  max-height: 200px;
+  padding: 8px 0;
+  background: none;
+  border: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14.5px;
+  line-height: 1.5;
+  resize: none;
   overflow-y: auto;
+}
+#input:focus { outline: none; }
+#input::placeholder { color: var(--faint); }
+
+#mic-btn.recording { color: var(--danger); background: rgba(239, 107, 107, 0.12); }
+
+#send-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  background: var(--accent);
+  color: #0d1220;
+  border: none;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: opacity 0.12s ease;
+}
+#send-btn:hover:not(:disabled) { filter: brightness(1.08); }
+#send-btn:disabled { opacity: 0.35; cursor: default; }
+
+/* -------------------------------------------------------------- statusbar - */
+
+/* Telemetry belongs at the bottom edge. It used to sit between the header and
+   the first message, giving CPU load the same billing as the conversation. */
+#statusbar {
+  height: var(--status-h);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+  border-top: 1px solid var(--border-soft);
+  background: var(--surface);
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat { display: flex; align-items: center; gap: 6px; }
+.stat b { font-weight: 400; }
+.stat-spacer { flex: 1; }
+
+.stat-bar {
+  display: block;
+  width: 34px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.stat-bar > i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--faint);
+  transition: width 0.4s ease, background 0.4s ease;
+}
+.stat-bar > i.high { background: var(--warn); }
+
+#toks-val.busy { color: var(--accent); }
+
+/* --------------------------------------------------------------- narrow --- */
+
+@media (max-width: 640px) {
+  #messages { padding-inline: 14px; }
+  #composer { padding-inline: 14px; }
+  #model-select { max-width: 130px; }
+  #brand-name { display: none; }
 }

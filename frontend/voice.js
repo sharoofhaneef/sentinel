@@ -3,10 +3,21 @@ const voiceToggle = document.getElementById("voice-toggle");
 
 let recording = false;
 
-voiceToggle.classList.toggle("active", localStorage.getItem("voiceEnabled") === "true");
+function setIcon(btn, symbol) {
+  btn.querySelector("use").setAttribute("href", `#${symbol}`);
+}
+
+function applyVoiceState(enabled) {
+  voiceToggle.classList.toggle("active", enabled);
+  setIcon(voiceToggle, enabled ? "i-sound-on" : "i-sound-off");
+  voiceToggle.title = enabled ? "Replies are spoken aloud" : "Speak replies aloud";
+}
+
+applyVoiceState(localStorage.getItem("voiceEnabled") === "true");
 
 voiceToggle.addEventListener("click", () => {
-  const enabled = voiceToggle.classList.toggle("active");
+  const enabled = !voiceToggle.classList.contains("active");
+  applyVoiceState(enabled);
   localStorage.setItem("voiceEnabled", enabled);
 });
 
@@ -19,18 +30,19 @@ micBtn.addEventListener("click", async () => {
     await fetch("/api/stt/start", { method: "POST" });
     recording = true;
     micBtn.classList.add("recording");
-    micBtn.textContent = "⏹";
+    micBtn.title = "Stop dictating";
+    setIcon(micBtn, "i-stop");
   } else {
     micBtn.disabled = true;
-    micBtn.textContent = "…";
-    const res = await fetch("/api/stt/stop", { method: "POST" });
-    const data = await res.json();
+    const data = await (await fetch("/api/stt/stop", { method: "POST" })).json();
     recording = false;
     micBtn.classList.remove("recording");
-    micBtn.textContent = "🎙";
+    micBtn.title = "Dictate";
+    setIcon(micBtn, "i-mic");
     micBtn.disabled = false;
     if (data.text) {
       inputEl.value = (inputEl.value ? inputEl.value + " " : "") + data.text;
+      autosize();
       inputEl.focus();
     }
   }

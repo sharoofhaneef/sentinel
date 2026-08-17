@@ -2,67 +2,163 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Local AI</title>
+<title>Sentinel</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="vendor/highlight/atom-one-dark.min.css">
 <link rel="stylesheet" href="avatar.css">
 </head>
 <body>
+
+<!-- Icon sprite. Inline SVG rather than an icon font or emoji: emoji render
+     differently on every machine and cannot inherit currentColor, which is why
+     the old header read as a row of unrelated stickers. -->
+<svg id="icons" aria-hidden="true">
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <!-- A journal, not a brain. Two overlapping lobes are indistinguishable from a
+       circle at 18px, which is what the brain glyph here actually rendered as. -->
+  <symbol id="i-memory" viewBox="0 0 24 24">
+    <path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v16H7.5A2.5 2.5 0 0 0 5 20.5V4.5z"/>
+    <path d="M5 20.5A2.5 2.5 0 0 1 7.5 18H19v4H7.5A2.5 2.5 0 0 1 5 20.5z"/>
+    <path d="M9 7h6M9 10.5h4"/>
+  </symbol>
+  <symbol id="i-sound-on" viewBox="0 0 24 24">
+    <path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8 8 0 0 1 0 12"/>
+  </symbol>
+  <symbol id="i-sound-off" viewBox="0 0 24 24">
+    <path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9.5l4 5M21 9.5l-4 5"/>
+  </symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24">
+    <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>
+  </symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24">
+    <path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13"/>
+  </symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
+</svg>
+
 <div id="app">
-  <div id="layout">
-    <aside id="sidebar">
-      <div id="avatar">
-        <div class="avatar-face">
-          <div class="eye left"></div>
-          <div class="eye right"></div>
-          <div class="mouth"></div>
+
+  <!-- Both drawers sit above the conversation and are dismissed by the scrim.
+       Neither one steals width from the reading column the way the old fixed
+       sidebar and memory panel did (220 + 280 of a 1000px window). -->
+  <div id="scrim" hidden></div>
+
+  <aside id="sessions-drawer" class="drawer" hidden aria-label="Conversations">
+    <div class="drawer-head">
+      <h2>Conversations</h2>
+      <button class="icon-btn" data-close-drawer="sessions-drawer" title="Close">
+        <svg class="icon"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <button id="new-chat-btn" class="primary-btn">
+      <svg class="icon"><use href="#i-plus"/></svg> New chat
+    </button>
+    <div id="session-list"></div>
+  </aside>
+
+  <aside id="memory-drawer" class="drawer" hidden aria-label="Memory">
+    <div class="drawer-head">
+      <h2>Memory</h2>
+      <button class="icon-btn" data-close-drawer="memory-drawer" title="Close">
+        <svg class="icon"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <div id="memory-tabs" role="tablist">
+      <button class="memory-tab active" data-kind="profile">Profile</button>
+      <button class="memory-tab" data-kind="fact">Facts</button>
+      <button class="memory-tab" data-kind="episode">Episodes</button>
+      <button class="memory-tab" data-kind="reminders">Reminders</button>
+    </div>
+    <div id="memory-warning" hidden>
+      Embedding model unavailable, so recall is limited.
+      Run <code>ollama pull nomic-embed-text</code>
+    </div>
+    <div id="memory-list"></div>
+    <div id="memory-add">
+      <input id="memory-add-input" placeholder="Add something I should remember...">
+      <button id="memory-add-btn" class="primary-btn">Add</button>
+    </div>
+  </aside>
+
+  <div id="main">
+    <header id="topbar">
+      <button id="sessions-btn" class="icon-btn" title="Conversations">
+        <svg class="icon"><use href="#i-menu"/></svg>
+      </button>
+
+      <div id="brand">
+        <span id="orb"><span class="orb-core"></span></span>
+        <span id="brand-name">Sentinel</span>
+      </div>
+
+      <div id="topbar-actions">
+        <select id="model-select" title="Model for this conversation"></select>
+        <button id="voice-toggle" class="icon-btn" title="Speak replies aloud">
+          <svg class="icon"><use href="#i-sound-off"/></svg>
+        </button>
+        <button id="memory-btn" class="icon-btn" title="What I remember">
+          <svg class="icon"><use href="#i-memory"/></svg>
+        </button>
+        <button id="clear-btn" class="icon-btn" title="Clear this conversation">
+          <svg class="icon"><use href="#i-trash"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="messages">
+      <div id="empty-state">
+        <span class="empty-orb"></span>
+        <h1>Sentinel</h1>
+        <p class="empty-sub">A local agent. Nothing leaves this machine unless you ask it to.</p>
+        <div id="empty-cards">
+          <button class="empty-card" data-prompt="What do you remember about me?">
+            <strong>It remembers</strong>
+            <span>Facts about you carry across conversations.</span>
+          </button>
+          <button class="empty-card" data-prompt="Remind me in 20 minutes to take a break">
+            <strong>It acts on its own</strong>
+            <span>Set a reminder and it will speak up when it is due.</span>
+          </button>
+          <button class="empty-card" data-prompt="What files are in my Documents folder?">
+            <strong>It uses tools</strong>
+            <span>Reads files and runs commands, asking first when it matters.</span>
+          </button>
         </div>
       </div>
-      <button id="new-chat-btn">+ New chat</button>
-      <div id="session-list"></div>
-    </aside>
-    <div id="chat-col">
-      <header>
-        <select id="model-select"></select>
-        <button id="voice-toggle" title="Toggle spoken replies">🔊</button>
-        <button id="memory-btn" title="Memories">🧠</button>
-        <button id="clear-btn" title="Clear chat">Clear</button>
-      </header>
-      <div id="hud">
-        <div class="hud-item"><div class="hud-bar"><div id="cpu-bar" class="hud-fill"></div></div><span id="cpu-val">CPU</span></div>
-        <div class="hud-item"><div class="hud-bar"><div id="ram-bar" class="hud-fill"></div></div><span id="ram-val">RAM</span></div>
-        <div class="hud-item"><div class="hud-bar"><div id="vram-bar" class="hud-fill"></div></div><span id="vram-val">VRAM</span></div>
-        <div class="hud-item"><span id="toks-val">idle</span></div>
+    </main>
+
+    <div id="wake-indicator"><span class="wake-dot"></span>Listening&hellip;</div>
+
+    <footer id="composer">
+      <div id="composer-inner">
+        <textarea id="input" rows="1"
+                  placeholder="Message Sentinel&hellip;  (Enter to send, Shift+Enter for a new line)"></textarea>
+        <button id="mic-btn" class="icon-btn" title="Dictate">
+          <svg class="icon"><use href="#i-mic"/></svg>
+        </button>
+        <button id="send-btn" title="Send">
+          <svg class="icon"><use href="#i-send"/></svg>
+        </button>
       </div>
-      <main id="messages"></main>
-      <div id="wake-indicator"><span class="wake-dot"></span>Listening…</div>
-      <footer>
-        <textarea id="input" placeholder="Message the model... (Enter to send, Shift+Enter for newline)" rows="2"></textarea>
-        <button id="mic-btn" title="Dictate a message">🎙</button>
-        <button id="send-btn">Send</button>
-      </footer>
+    </footer>
+
+    <div id="statusbar">
+      <span class="stat" id="cpu-stat"><i class="stat-bar"><i id="cpu-bar"></i></i><b id="cpu-val">CPU</b></span>
+      <span class="stat" id="ram-stat"><i class="stat-bar"><i id="ram-bar"></i></i><b id="ram-val">RAM</b></span>
+      <span class="stat" id="vram-stat"><i class="stat-bar"><i id="vram-bar"></i></i><b id="vram-val">VRAM</b></span>
+      <span class="stat-spacer"></span>
+      <b id="toks-val">idle</b>
     </div>
-    <aside id="memory-panel" hidden>
-      <div id="memory-head">
-        <span>Memory</span>
-        <button id="memory-close" title="Close">×</button>
-      </div>
-      <div id="memory-tabs">
-        <button class="memory-tab active" data-kind="profile">Profile</button>
-        <button class="memory-tab" data-kind="fact">Facts</button>
-        <button class="memory-tab" data-kind="episode">Episodes</button>
-        <button class="memory-tab" data-kind="reminders">⏰</button>
-      </div>
-      <div id="memory-warning" hidden>Embedding model unavailable — recall is limited. Run: ollama pull nomic-embed-text</div>
-      <div id="memory-list"></div>
-      <div id="memory-add">
-        <input id="memory-add-input" placeholder="Add a fact about you...">
-        <button id="memory-add-btn">Add</button>
-      </div>
-    </aside>
   </div>
 </div>
+
 <div id="memory-toast" hidden></div>
+
 <script src="vendor/highlight/highlight.min.js"></script>
 <script src="vendor/highlight/languages/python.min.js"></script>
 <script src="vendor/highlight/languages/javascript.min.js"></script>
@@ -76,6 +172,7 @@
 <script src="vendor/highlight/languages/yaml.min.js"></script>
 <script src="vendor/highlight/languages/markdown.min.js"></script>
 <script src="markdown-lite.js"></script>
+<script src="drawers.js"></script>
 <script src="hardware.js"></script>
 <script src="sessions.js"></script>
 <script src="memory.js"></script>

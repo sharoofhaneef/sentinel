@@ -1,27 +1,22 @@
-const avatarFace = document.querySelector("#avatar .avatar-face");
-const avatarMouth = document.querySelector("#avatar .mouth");
+const orbEl = document.getElementById("orb");
 
 // Audio is played server-side (Python/PortAudio) to avoid the browser audio
-// pipeline entirely, so there's no real waveform here to tap. The mouth is
-// animated with a lightweight synthetic pattern for the duration of playback.
-let mouthTimer = null;
+// pipeline entirely, so there is no real waveform here to tap. The orb's
+// "talking" state is timed to the request instead: it starts when playback is
+// asked for and ends when the server says the utterance has drained.
 
 function startTalking() {
-  avatarFace.classList.add("talking");
-  if (mouthTimer) return;
-  mouthTimer = setInterval(() => {
-    const openness = 0.2 + Math.random() * 0.8;
-    avatarMouth.style.transform = `translateX(-50%) scaleY(${0.3 + openness * 1.7})`;
-  }, 90);
+  orbEl.classList.add("talking");
 }
 
 function stopTalking() {
-  if (mouthTimer) {
-    clearInterval(mouthTimer);
-    mouthTimer = null;
-  }
-  avatarFace.classList.remove("talking");
-  avatarMouth.style.transform = "";
+  orbEl.classList.remove("talking");
+}
+
+// The wake word listener owns a different state - microphone open, waiting on
+// you - which must not look like the agent talking. proactive.js drives it.
+function setListening(on) {
+  orbEl.classList.toggle("listening", on);
 }
 
 let ttsQueue = Promise.resolve();
@@ -33,7 +28,7 @@ function speakSentence(text) {
     startTalking();
     try {
       // Resolves only after the server has finished playing this sentence,
-      // which keeps the avatar "talking" for exactly the playback window.
+      // which keeps the orb "talking" for exactly the playback window.
       await fetch("/api/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

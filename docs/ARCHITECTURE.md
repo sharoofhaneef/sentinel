@@ -65,6 +65,39 @@ silent 500 MB Whisper download on first launch, an audio device opened by
 anything that so much as imported `tts`, and a `/api/chat` that could not be
 tested because reaching it wrote to the user's real `sentinel.db`.
 
+## Frontend
+
+Plain scripts in load order, sharing one global scope — not ES modules. The
+coupling is real and load order in `index.html` is load-bearing: `drawers.js`
+defines `closeDrawers`/`isDrawerOpen` before `sessions.js` and `memory.js` call
+them, `chat.js` defines `inputEl` and `autosize` before `voice.js` uses them.
+
+| File | Owns |
+|---|---|
+| `markdown-lite.js` | The Markdown subset, escaping, code highlighting |
+| `drawers.js` | Opening/closing the two overlay panels |
+| `hardware.js` | The status bar, over `/ws/stats` |
+| `sessions.js` | Conversation list, load/persist, titling |
+| `memory.js` | The memory drawer's four tabs |
+| `avatar.js` | The orb's talking/listening states, TTS queue |
+| `voice.js` | Voice toggle, dictation, sentence splitting for TTS |
+| `chat.js` | Composer, streaming, tool cards, empty state |
+| `proactive.js` | `/ws/agent`: reminders, greetings, wake word states |
+
+**Layout.** The conversation gets a fixed reading measure (`--measure`, 68
+characters) centred in the window, and nothing is allowed to take width from
+it. Sessions and memory are overlay drawers rather than columns — as fixed
+panels they cost 500px of a 1000px window before a word of the answer was
+drawn. The measure lives in `#messages`'s own padding, not in each child's
+`max-width`, so the content box *is* the column: that is what makes "align
+right" on a user bubble mean the column's edge instead of the window's.
+
+**Two rules worth keeping.** The `hidden` attribute is the single source of
+truth for whether a drawer is open, and `[hidden] { display: none !important }`
+exists because any component rule that sets a `display` silently defeats it.
+Assistant messages deliberately get no bubble: a long answer with headings,
+lists and code inside a rounded box reads like a quotation of itself.
+
 ## Request lifecycle
 
 ```mermaid
@@ -267,7 +300,7 @@ floor so Bluetooth sinks don't drop to standby between sentences
 (`backend/tts.py:20-31`).
 
 `synthesize_and_play` blocks for the playback duration, which is what gives the
-frontend avatar an accurate "talking" window without a separate timing channel.
+frontend orb an accurate "talking" window without a separate timing channel.
 
 ## Heartbeat
 
