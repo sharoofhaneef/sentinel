@@ -102,12 +102,20 @@ def synthesize_and_play(text: str) -> None:
     time.sleep(backlog / device_rate + 0.15)
 
 
-# Open the stream at startup so the output device connects/warms while the user is
-# still typing their first message.
-try:
-    _ensure_stream()
-except Exception as err:
-    print(f"[tts] deferred stream init: {err}")
+def warm_up() -> None:
+    """Open the output stream at startup, so the device connects/warms while the
+    user is still typing their first message.
+
+    Called from the server lifespan rather than run at import. At module scope it
+    meant that importing this module - or anything that reaches it, which now
+    includes `server.py` and therefore the test suite - opened the speakers and
+    started a PortAudio callback thread. Failure is still only logged: no output
+    device is a reason to lose the voice, not a reason to lose the app.
+    """
+    try:
+        _ensure_stream()
+    except Exception as err:
+        print(f"[tts] deferred stream init: {err}")
 
 
 class SynthesizeRequest(BaseModel):

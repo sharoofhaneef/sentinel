@@ -1,11 +1,14 @@
 import asyncio
 import threading
+from typing import TYPE_CHECKING
 
 import numpy as np
 from fastapi import APIRouter
-from faster_whisper import WhisperModel
 
 from backend import mic
+
+if TYPE_CHECKING:
+    from faster_whisper import WhisperModel
 
 router = APIRouter()
 
@@ -15,11 +18,18 @@ SAMPLE_RATE = mic.SAMPLE_RATE
 # several seconds of startup for every user - including those who never touch
 # voice input - and on a fresh machine it silently downloads ~500MB, which reads
 # as a hang. CPU/int8 by policy: the GPU belongs to Ollama (see ADR-0004).
-_model: WhisperModel | None = None
+#
+# The `faster_whisper` import is deferred for the same reason one step earlier:
+# it drags ctranslate2 and onnxruntime in behind it, and `server.py` imports this
+# module, so an eager import put ~100MB of inference stack in the import graph of
+# anything that touches the app - including the test suite, which needs neither.
+_model: "WhisperModel | None" = None
 _model_lock = threading.Lock()
 
 
-def _get_model() -> WhisperModel:
+def _get_model() -> "WhisperModel":
+    from faster_whisper import WhisperModel
+
     global _model
     with _model_lock:
         if _model is None:

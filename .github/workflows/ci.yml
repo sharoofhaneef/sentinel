@@ -34,12 +34,16 @@ jobs:
       # only the dev tools and the few runtime imports the tests touch are
       # installed. Pulling the full requirements.txt would drag in
       # faster-whisper, ctranslate2, and onnxruntime for no benefit -- which is
-      # also why wake_word imports stt lazily rather than at module scope.
+      # also why wake_word imports stt lazily, and stt imports faster_whisper
+      # lazily, rather than at module scope. psutil and pynvml are here because
+      # tests/test_server_routing.py imports backend.server, which reaches
+      # hardware_monitor; both are small pure wheels and neither needs a GPU
+      # present to import.
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
-          pip install fastapi httpx numpy pydantic sounddevice
+          pip install fastapi httpx numpy psutil pydantic pynvml sounddevice
 
       - name: Lint
         run: ruff check .

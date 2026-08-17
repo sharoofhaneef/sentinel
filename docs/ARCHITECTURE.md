@@ -32,9 +32,19 @@ Two consequences fall out of this and explain several oddities in the codebase:
    microphone capture lives in Python. See
    [ADR-0005](adr/0005-backend-side-microphone-capture.md).
 
-Router mount order in `backend/server.py:56-67` is load-bearing. `StaticFiles`
-is mounted at `/` as a catch-all, so **every `include_router` call must come
-before it** or the API routes return 404.
+Router mount order in `backend/server.py` is load-bearing. `StaticFiles` is
+mounted at `/` as a catch-all, so **every `include_router` call must come before
+it** or the API routes return 404.
+
+**Importing a module defines things; the lifespan does things.** `server.py`'s
+lifespan handler is where the database schema is created, the memory worker and
+heartbeat start, the wake word listener opens the microphone, and the TTS output
+stream warms up. None of that runs at import, and the rule is worth keeping:
+every time work crept into module scope it cost something far from where it was
+written — a server that died at import on machines without an NVIDIA GPU, a
+silent 500 MB Whisper download on first launch, an audio device opened by
+anything that so much as imported `tts`, and a `/api/chat` that could not be
+tested because reaching it wrote to the user's real `sentinel.db`.
 
 ## Request lifecycle
 

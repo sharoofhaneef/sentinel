@@ -30,8 +30,19 @@ FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Schema creation belongs here, not at module scope. At import it fired on
+    # `from backend import server`, so no test could reach this module without
+    # creating tables in the user's real sentinel.db -- which the suite forbids,
+    # and which left the routing wiring below covered by live testing only. In
+    # the lifespan it still runs before the first request, and a test can point
+    # `config.DB_PATH` at a tmp_path first.
+    sessions_store.init_db()
+    memory_store.init_db()
+    reminders.init_db()
+    # Reads the sessions table to find backfill work, so it follows init_db().
     memory_worker.start()
     heartbeat.start()
+    tts.warm_up()
     # Needs the running loop to hand detections back to, which is why it starts
     # here rather than at import.
     wake_word.start()
@@ -40,9 +51,6 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
-sessions_store.init_db()
-memory_store.init_db()
-reminders.init_db()
 
 
 class ChatRequest(BaseModel):
