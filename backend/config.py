@@ -61,6 +61,13 @@ DEFAULTS = {
         "command_timeout_sec": 30,
         "confirm_timeout_sec": 120,
     },
+    # `gain` is a playback boost applied through a soft limiter (see tts.py), not a
+    # plain multiply - piper's output already peaks at full scale, so raising it any
+    # other way just clips. 1.0 is piper's own level, which is intelligible but quiet
+    # on laptop speakers; the limiter makes anything up to ~2.0 safe.
+    "tts": {
+        "gain": 1.6,
+    },
     "heartbeat": {
         "enabled": True,
         "tick_seconds": 20,

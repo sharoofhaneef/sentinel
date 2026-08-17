@@ -10,6 +10,25 @@ framework. This document traces what actually happens when you send a message.
 opens a WebView2 window. The window is a browser; the "desktop app" is that
 browser pointed at localhost. A third thread owns the tray icon.
 
+**One instance at a time.** Before any of that, `app.py` POSTs to
+`/api/present`. If a Sentinel is already running it raises that window and this
+process exits; only if nothing answers does it start a server of its own. The
+check matters because the failure it prevents is invisible: a second launch
+loses the race for port 8743 but still opens a window pointing at the *first*
+instance's server, so the duplicate looks and behaves exactly like the real
+thing — while adding its own tray icon and, with the wake word on, its own hold
+on the microphone. Asked over HTTP rather than via a lock file (which goes stale
+on a crash) or a named mutex (which cannot raise the window it just refused).
+
+If nothing answers, `app.py` binds `8743` itself and hands the bound socket to
+uvicorn. Binding *is* the availability check, so there is no gap in which
+another process could take the port between testing it and claiming it. When the
+bind fails the port belongs to something that is not Sentinel, and the app says
+so in a message box — naming the offending program via `psutil` — and exits.
+That path exists because its failure is otherwise mute: uvicorn would die inside
+a daemon thread, under `pythonw.exe` with no console to print to, and the window
+would open onto whatever *else* is answering on 8743.
+
 ```mermaid
 flowchart LR
     subgraph proc["python.exe"]

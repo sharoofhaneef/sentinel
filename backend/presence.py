@@ -16,7 +16,11 @@ there is no window at all.
 import threading
 from collections.abc import Callable
 
+from fastapi import APIRouter
+
 from backend import config
+
+router = APIRouter()
 
 # Longer than this and Windows truncates the toast anyway; cutting it here means
 # the ellipsis lands on a word boundary instead of mid-sentence.
@@ -69,6 +73,19 @@ def activate() -> bool:
         print(f"[presence] could not raise the window: {exc}")
         return False
     return True
+
+
+@router.post("/api/present")
+def present() -> dict:
+    """Bring this instance's window to the front, and say whether that worked.
+
+    Exists for the single-instance guard in `app.py`: launching Sentinel again is how
+    someone re-opens a window they hid to the tray, so the second launch calls this
+    and quits if it succeeds. `raised` is false on a headless run - the demo server
+    used for screenshots, the test suite - where there is no window to raise, which is
+    the caller's signal to start normally instead of exiting into nothing.
+    """
+    return {"raised": activate()}
 
 
 def summarize(text: str, limit: int = NOTIFY_MAX_CHARS) -> str:

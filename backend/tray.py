@@ -57,6 +57,31 @@ _minimized = False
 _started = threading.Event()
 
 
+def alert(title: str, message: str) -> bool:
+    """Show a blocking message box. Returns whether one appeared.
+
+    For failures that happen before there is anything to fail *into*: no window, no
+    tray icon, and - because the app runs under `pythonw.exe` - no console either, so
+    a printed traceback goes nowhere a user will ever look. Without this, a startup
+    that cannot proceed is indistinguishable from double-clicking the icon and having
+    nothing happen.
+
+    Safe to call before pywebview starts, which is the only time it is used: the
+    ordering hazard in `attach()`'s comment runs the other way (WinForms throws if
+    pywebview initializes *after* a control has made a window handle), and the callers
+    here exit instead of continuing to `webview.start()`.
+    """
+    if not AVAILABLE:
+        print(f"[{title}] {message}")
+        return False
+    try:
+        WinForms.MessageBox.Show(message, title, WinForms.MessageBoxButtons.OK, WinForms.MessageBoxIcon.Error)
+        return True
+    except Exception as err:  # pragma: no cover - depends on the host
+        print(f"[tray] could not show alert ({err}): {title} - {message}")
+        return False
+
+
 def attach(window: Window) -> bool:
     """Put the app in the tray and route the window's close button to hide.
 

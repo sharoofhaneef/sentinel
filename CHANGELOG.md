@@ -36,8 +36,38 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
   a denylist tripwire, before the confirmation prompt is ever shown
 - The confirmation card shows the full arguments of a gated tool call in a
   scrollable monospace block, instead of an 80-character summary
+- `tts.gain` (default `1.6`) raises the level of spoken replies, which piper
+  leaves correct but quiet for laptop speakers. Its output already peaks at full
+  scale, so the gain runs through a soft-knee limiter rather than multiplying:
+  +3.8 dB with nothing clipped, and no setting can overshoot the rail
+- **Launching Sentinel twice now re-opens the window you already have** instead
+  of starting a second copy. Previously every launch stacked another instance:
+  the newcomer lost the race for port 8743 but still opened a window onto the
+  first instance's server, so duplicates were indistinguishable from the real
+  app while each added a tray icon and — with the wake word on — its own hold on
+  the microphone. Found three of them running at once. The new launch asks the
+  running instance to come to the front via `POST /api/present` and exits;
+  if nothing answers, or the instance is headless, it starts normally
+- **A port conflict now explains itself.** If something that is not Sentinel
+  holds `127.0.0.1:8743`, startup stops with a message box naming the program
+  and its PID, instead of opening a window onto whatever else is answering
+  there. The old failure was mute by construction: uvicorn died inside a daemon
+  thread, under `pythonw.exe`, with no console for the traceback to reach.
+  `app.py` now binds the port itself and hands the socket to uvicorn, so
+  checking the port and claiming it are one operation with no race between them
 
 ### Fixed
+- **Spoken replies are intelligible.** Voice output had been playing loud hiss
+  with the words buried under it. `tts.py` asked piper for a WAV on stdout
+  (`--output_file -`), and piper writes that through a *text-mode* handle on
+  Windows: the CRT inserts `0x0D` ahead of every `0x0A` byte in the PCM and
+  shifts every sample after it. Nothing failed loudly — the WAV still parsed,
+  the buffer still drained, `/api/tts` still returned 200 — the audio was just
+  scrambled. Measured, 64% of the signal's energy sat above 3 kHz where clean
+  speech keeps ~85% below 1 kHz. Synthesis now uses `--output_raw`, which goes
+  out over a binary handle, and takes the sample rate from the voice model's
+  sidecar JSON instead of the header it no longer has
+
 - Enabling routing without pulling the router model no longer kills the stream
   on small-tier turns: if the small tier fails before producing any text, the
   answer fails up to `chat_default` inside the same response (found by live
