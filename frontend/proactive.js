@@ -20,7 +20,9 @@ async function showProactive(msg) {
   const el = addBubble("assistant", "");
   el.classList.add("proactive");
   renderRichMessage(el, msg.text);
-  messagesEl.scrollTop = messagesEl.scrollHeight;
+  // A proactive message arrives unprompted, so it forces the scroll rather than
+  // respecting where the reader was - it is the reason to look at the window.
+  scrollToBottom(true);
   history.push({ role: "assistant", content: msg.text });
   persistSession();
   if (isVoiceEnabled()) speakSentence(msg.text);
@@ -33,9 +35,11 @@ async function showProactive(msg) {
 function handleWake(msg) {
   if (msg.phase === "listening") {
     wakeIndicator.classList.add("visible");
+    setListening(true);
     return;
   }
   wakeIndicator.classList.remove("visible");
+  setListening(false);
   if (msg.phase === "transcript" && msg.text) {
     inputEl.value = msg.text;
     send();

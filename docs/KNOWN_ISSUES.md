@@ -42,6 +42,40 @@ nothing else changes. See
 
 ## Fixed
 
+### ✅ The memory panel rendered empty on every launch
+*Was: unreported* · `frontend/style.css`, `frontend/memory.js`
+
+`#memory-panel { display: flex }` overrode the `hidden` attribute — whose entire
+UA style is `display: none`, so any component rule setting a display silently
+wins. The panel was therefore always on screen, while `refreshMemories()` began
+with `if (memoryPanel.hidden) return` and so never filled it. Memory is one of
+the four pillars and it looked broken: an empty panel, and a toggle button that
+appeared to do nothing.
+
+Found by running the UI against a seeded demo database, not by reading the code
+— which is the point. Both halves were individually reasonable and only the
+running app showed they disagreed.
+
+*Fix:* `hidden` is the single source of truth for drawer state, enforced by
+`[hidden] { display: none !important }`, and the drawers dispatch a
+`drawer:open` event that the panel refreshes on.
+
+---
+
+### ✅ Markdown was barely rendered
+*Was: unreported* · `frontend/markdown-lite.js`
+
+The renderer handled fenced code blocks and nothing else, so every `**bold**`,
+`*emphasis*`, `-` bullet, heading and inline `` `code` `` span in every reply
+reached the screen as literal punctuation. It was the most visible quality
+problem in the app and had never been written down.
+
+*Fix:* a hand-written subset covering what a chat model actually emits, with
+code spans and links held behind private-use placeholders so emphasis rules
+cannot reach inside them, and `javascript:` hrefs neutered.
+
+---
+
 ### ✅ `/api/chat`'s routing wiring was verified by live test only
 *Was: #3, Low* · `backend/server.py`, `backend/tts.py`, `backend/stt.py`
 

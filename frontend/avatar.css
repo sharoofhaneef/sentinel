@@ -1,59 +1,62 @@
-#avatar {
-  display: flex;
-  justify-content: center;
-  padding: 10px 0 4px;
-}
+/* The orb in the wordmark.
+ *
+ * This replaces a 110px cartoon face that sat at the top of the old sidebar. It
+ * conveys the same one thing the face actually conveyed - whether the agent is
+ * speaking - in a twentieth of the space, and it survives the sidebar becoming
+ * a drawer.
+ */
 
-.avatar-face {
+#orb {
   position: relative;
-  width: 72px;
-  height: 72px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.orb-core {
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background: linear-gradient(145deg, #3a3a44, #26262c);
-  border: 1px solid var(--border);
-  animation: avatar-breathe 3.2s ease-in-out infinite;
+  background: radial-gradient(circle at 34% 30%, #a8c6ff, var(--accent) 60%, #2f5bb5);
+  transition: box-shadow 0.25s ease, transform 0.25s ease;
 }
 
-@keyframes avatar-breathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.035); }
+/* Idle: a slow breath, so the window never looks frozen. */
+#orb:not(.talking) .orb-core {
+  animation: orb-breathe 4.5s ease-in-out infinite;
 }
 
-.avatar-face .eye {
+@keyframes orb-breathe {
+  50% { transform: scale(0.88); opacity: 0.75; }
+}
+
+/* Speaking: a ring pushes outward for the duration of playback. Audio is played
+   server-side through PortAudio, so there is no waveform in the page to drive
+   this - it is a synthetic cue timed to the request, nothing more. */
+#orb.talking .orb-core {
+  transform: scale(1.1);
+  box-shadow: 0 0 12px rgba(106, 155, 255, 0.75);
+}
+
+#orb.talking::after {
+  content: "";
   position: absolute;
-  top: 28px;
-  width: 8px;
-  height: 8px;
+  inset: 0;
   border-radius: 50%;
-  background: var(--accent);
-  animation: avatar-blink 4.5s ease-in-out infinite;
-}
-.avatar-face .eye.left { left: 20px; }
-.avatar-face .eye.right { right: 20px; }
-
-@keyframes avatar-blink {
-  0%, 92%, 100% { transform: scaleY(1); }
-  95% { transform: scaleY(0.1); }
+  border: 1.5px solid var(--accent);
+  animation: orb-ring 1.1s ease-out infinite;
 }
 
-.avatar-face .mouth {
-  position: absolute;
-  bottom: 18px;
-  left: 50%;
-  width: 24px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--muted);
-  transform: translateX(-50%) scaleY(0.3);
-  transform-origin: center;
-  transition: background 0.2s ease;
+@keyframes orb-ring {
+  from { transform: scale(0.6); opacity: 0.8; }
+  to   { transform: scale(1.35); opacity: 0; }
 }
 
-.avatar-face.talking .mouth {
-  background: var(--accent);
-  transition: none;
-}
-
-.avatar-face.talking {
-  animation: none;
+/* The wake word listener is a different state from speaking: it means the
+   microphone is open and waiting on you, so it reads as green, not blue. */
+#orb.listening .orb-core {
+  background: radial-gradient(circle at 34% 30%, #9df0c4, var(--ok) 60%, #1f7a52);
+  box-shadow: 0 0 12px rgba(78, 201, 140, 0.7);
 }

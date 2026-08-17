@@ -67,6 +67,24 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
   speech keeps ~85% below 1 kHz. Synthesis now uses `--output_raw`, which goes
   out over a binary handle, and takes the sample rate from the voice model's
   sidecar JSON instead of the header it no longer has
+- **The memory panel was dead on arrival.** `#memory-panel { display: flex }`
+  overrode the `hidden` attribute, so the panel was permanently on screen while
+  the code that fills it still believed it was closed and returned early. The
+  result: one of the four pillars rendered empty on every launch, and its toggle
+  button looked broken. `hidden` is now authoritative, enforced by a
+  `[hidden] { display: none !important }` rule
+- **Markdown was barely rendered.** `markdown-lite.js` handled fenced code and
+  nothing else, so every `**bold**`, `*emphasis*`, list bullet, heading and
+  inline `code` span reached the screen as literal punctuation. It now covers
+  the constructs a chat model actually emits, with code spans and links parked
+  behind placeholders so backticked `**` stays literal and URLs full of
+  underscores are not italicised. Link hrefs are scheme-checked, so a model
+  emitting `javascript:` cannot produce a working link
+- Conversations started by a daily greeting are titled from the greeting instead
+  of all appearing as "New chat"
+- The message list no longer yanks itself to the bottom while you are scrolled
+  up reading; it follows the stream only if you were already at the bottom. A
+  proactive message still forces the scroll, since it is the reason to look
 
 - Enabling routing without pulling the router model no longer kills the stream
   on small-tier turns: if the small tier fails before producing any text, the
@@ -93,6 +111,19 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
   consumer of `server.py`
 
 ### Changed
+- **The interface was rebuilt around the conversation.** Sessions and memory
+  were fixed columns costing 500px of a 1000px window before a word of the
+  answer was drawn; they are overlay drawers now, and the conversation gets a
+  centred reading measure of ~68 characters. Assistant replies lost their
+  bubble — a long answer with headings, lists and code inside a rounded box
+  reads like a quotation of itself — while the user's messages keep theirs.
+  Hardware telemetry moved from a strip above the first message to a status bar
+  at the bottom edge, and the emoji buttons, the native dropdown and the 110px
+  cartoon avatar were replaced by a consistent icon set and a small orb that
+  shows when the agent is speaking or listening
+- The window and wordmark follow `agent_name` instead of saying "Local AI"
+- A new conversation opens on an empty state naming what the agent can actually
+  do — remember, act on its own, use tools — with each card sending that prompt
 - `web_search` and `fetch_url` now require confirmation by default: a live test
   showed the model searching the web unprompted on an ordinary personal
   question, sending conversation-derived text off the machine. Outbound calls
