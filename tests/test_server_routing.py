@@ -37,7 +37,7 @@ class _StubLoop:
         self._behaviours = list(behaviours)
         self.calls: list[tuple[str, bool]] = []
 
-    def __call__(self, model, messages, options=None, with_tools=True):
+    def __call__(self, model, messages, options=None, with_tools=True, session_id=None):
         self.calls.append((model, with_tools))
         # Last behaviour repeats, so the common "every call succeeds" case needs
         # only one entry regardless of how many calls the test provokes.

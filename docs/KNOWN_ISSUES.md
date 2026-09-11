@@ -42,6 +42,38 @@ nothing else changes. See
 
 ## Fixed
 
+### ✅ `run_command` was guarded by a denylist, which answers the wrong question
+*Was: High* · `backend/tools.py`, `backend/command_policy.py`, `frontend/chat.js`
+
+Eight regexes looked for catastrophic one-liners, and everything else rode on
+the confirmation click. A denylist over an arbitrary shell string asks "is this
+one of the eight bad things" when the interesting failure was always the ninth,
+and the bypasses were each a one-line edit: `-EncodedCommand` hides the payload
+in base64, `iex $x` runs a string the scanner never sees, an alias or a backtick
+breaks up the word the regex was looking for, `cmd /c` switches language
+entirely. The real control was a human reading a shell string under a prompt
+designed to be dismissed.
+
+`backend/command_policy.py` replaces it with **default-deny**: only names in
+`tools.cmdlet_allowlist` (28 read-only cmdlets) or `tools.command_allowlist`
+(empty) start. It deliberately does not parse PowerShell — it finds the token in
+command position of every segment and refuses anything it cannot resolve
+statically, so the failure mode is a false refusal rather than a silent bypass.
+Commands must be bare names (`C:\evil\git.exe` has stem `git`), every pipeline
+segment is checked, an allowlisted external must resolve to a real program
+rather than a `.bat`, and the destructive patterns are kept as a backstop that
+runs *first* and applies even to allowlisted names. `allowed_roots` now reaches
+`run_command` via the same `_check_path` the file tools use, and the
+confirmation card shows what the command resolved to rather than only the string
+the model produced. Reasoning in
+[ADR-0009](adr/0009-allowlist-over-denylist-for-the-shell.md).
+
+What remains accepted: the policy constrains *which program starts*, never what
+that program then does — allowlisting an interpreter is allowlisting arbitrary
+code, which is why `command_allowlist` ships empty. There is no process sandbox,
+and the path check sees literal arguments only. [SECURITY.md](SECURITY.md) states
+both plainly.
+
 ### ✅ The memory panel rendered empty on every launch
 *Was: unreported* · `frontend/style.css`, `frontend/memory.js`
 
@@ -187,9 +219,9 @@ is never asked to approve one; `run_command` re-checks as defense in depth. And
 the confirmation card now renders the full arguments of any gated tool in a
 scrollable monospace block.
 
-What remains accepted: the denylist is a tripwire, not a sandbox — a command
-that dodges the patterns still runs on a single click, and `allowed_roots`
-still does not apply. [SECURITY.md](SECURITY.md) states this plainly.
+What remained accepted at the time — that the denylist was a tripwire, not a
+sandbox, and that `allowed_roots` still did not apply — was dealt with
+separately; see the entry above.
 
 ### ✅ Hardware monitor crashed the server on non-NVIDIA machines
 *Was: High* · `backend/hardware_monitor.py`

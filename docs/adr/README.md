@@ -17,3 +17,4 @@ usually a preference in disguise.
 | [0006](0006-cpu-resident-router.md) | The routing model lives on the CPU, and routing fails upward | Accepted |
 | [0007](0007-tray-on-its-own-message-pump.md) | The tray runs on its own WinForms message pump | Accepted |
 | [0008](0008-always-on-wake-word.md) | Always-on wake word, off by default, transcribing nothing until it fires | Accepted |
+| [0009](0009-allowlist-over-denylist-for-the-shell.md) | An allowlist guards the shell, and the policy does not parse PowerShell | Accepted |

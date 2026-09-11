@@ -111,6 +111,35 @@ the project aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.
   consumer of `server.py`
 
 ### Changed
+- **`run_command` is now default-deny.** It used to run any PowerShell that
+  dodged eight destructive-pattern regexes; a denylist over a shell string asks
+  "is this one of the eight bad things" when the interesting failure was always
+  the ninth, and `-EncodedCommand`, `iex $x`, an alias, a backtick, or `cmd /c`
+  each walked past it in one edit. Only names in `tools.cmdlet_allowlist` (28
+  read-only cmdlets) or `tools.command_allowlist` (**empty by default**) now
+  start, so out of the box this is "PowerShell for looking at things" and cannot
+  launch an external program at all. The policy deliberately does not parse
+  PowerShell — it finds the token in command position of every segment and
+  refuses whatever it cannot resolve statically (script blocks, `$(...)`,
+  backticks, a command held in a variable), so it fails toward a false refusal
+  rather than a silent bypass. Commands must be bare names, since `C:\evil\git.exe`
+  has stem `git`; every pipeline segment is checked, not just the first; an
+  allowlisted program must resolve to a real binary rather than a `.bat`; and the
+  destructive patterns stay as a backstop that runs *first*, so widening the list
+  cannot re-enable `Remove-Item -Recurse -Force C:\`. **This removes capability
+  you may have been using** — `git`, `python`, and `Where-Object { ... }` are
+  refusals now; widen the two lists, or set `tools.command_policy` to
+  `"denylist_only"` for the old behavior. See
+  [ADR-0009](docs/adr/0009-allowlist-over-denylist-for-the-shell.md)
+- `tools.allowed_roots` finally applies to `run_command`. Literal path arguments
+  are checked against the same roots the file tools use — best-effort, since a
+  path built from a variable is not visible to a policy that will not parse the
+  language
+- The confirmation card for a command shows what it **resolved to** — the cmdlet
+  name, or the executable and the full path that will start, plus the working
+  directory — rendered from the same decision object that allowed it, so the card
+  and the policy cannot drift apart. Judging "this starts git.exe, from here" is
+  a much smaller act than reading a shell string correctly
 - **The interface was rebuilt around the conversation.** Sessions and memory
   were fixed columns costing 500px of a 1000px window before a word of the
   answer was drawn; they are overlay drawers now, and the conversation gets a

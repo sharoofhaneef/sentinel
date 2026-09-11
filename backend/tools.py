@@ -12,7 +12,7 @@ import httpx
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from backend import config, memory_store, reminders
+from backend import command_policy, config, memory_store, reminders
 from backend.providers import get_provider
 
 router = APIRouter()
@@ -22,61 +22,6 @@ RESULT_CAP = 3000  # keep tool output small so the loop fits in num_ctx
 
 class ToolError(Exception):
     pass
-
-
-# A tripwire, not a sandbox: regexes over an arbitrary shell string are easy to
-# dodge (encoded commands, variables, aliases), so this list stays short and
-# high-confidence. The goal is to refuse the obvious catastrophic one-liners
-# outright instead of betting that the user reads every confirmation card
-# carefully. Everything not matched here still goes through confirm-before-act.
-DESTRUCTIVE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (
-        # Recursive/forced delete aimed at a drive root, $HOME, or ~ itself.
-        # Relative-path deletes stay allowed - the confirmation covers those.
-        re.compile(
-            r"(?i)\b(remove-item|rm|rmdir|del|rd)\b(?=.*(-recurse|-force|/s\b))"
-            r".*[\s'\"]([a-z]:[\\/]?|\$env:userprofile[\\/]?|\$home[\\/]?|~[\\/]?)($|[\s'\"])"
-        ),
-        "recursively deletes a drive root or the entire home directory",
-    ),
-    (
-        # Disk-level destruction is never something Sentinel should run.
-        re.compile(r"(?i)\b(format-volume|clear-disk|initialize-disk|diskpart)\b|\bformat\s+[a-z]:"),
-        "formats or wipes a disk",
-    ),
-    (
-        re.compile(r"(?i)\breg(\.exe)?\s+delete\b|\b(remove-item|del|rd|rm)\b.*\bhk(lm|cu)\b:?"),
-        "deletes registry keys",
-    ),
-    (
-        # The classic ransomware move; no legitimate reason for an assistant to do it.
-        re.compile(r"(?i)\bvssadmin\b.*\bdelete\b|\bwbadmin\b.*\bdelete\b"),
-        "deletes backups or volume shadow copies",
-    ),
-    (
-        re.compile(r"(?i)\bcipher\b.*\s/w"),
-        "irreversibly wipes free disk space",
-    ),
-    (
-        re.compile(r"(?i)\bset-mppreference\b.*-disable"),
-        "turns off Windows Defender protections",
-    ),
-    (
-        # Fetch-then-execute in either order: iex (irm ...) or ... | iex.
-        re.compile(
-            r"(?i)\b(iex|invoke-expression)\b.*\b(downloadstring|downloadfile|irm|iwr"
-            r"|invoke-restmethod|invoke-webrequest)\b"
-            r"|\b(downloadstring|irm|iwr|invoke-restmethod|invoke-webrequest)\b"
-            r".*\|\s*(iex|invoke-expression)\b"
-        ),
-        "downloads code from the web and executes it",
-    ),
-    (
-        # Also kills the session Sentinel itself is running in.
-        re.compile(r"(?i)\b(stop-computer|restart-computer|shutdown(\.exe)?)\b"),
-        "shuts down or restarts the machine",
-    ),
-)
 
 
 DEFINITIONS = [
@@ -280,21 +225,30 @@ def _check_path(raw: str) -> Path:
     return path
 
 
-def check_command(command: str) -> str | None:
-    """Return a refusal reason if the command matches a destructive pattern, else None.
+def evaluate_command(command: str) -> command_policy.Decision:
+    """Decide whether a shell command may run, and say what it resolved to.
 
-    Pure so tests never have to spawn PowerShell. The agent loop calls this
-    *before* showing the confirmation prompt, so the user is never asked to
-    approve something that will not run; run_command calls it again as defense
-    in depth in case the tool is ever invoked outside the loop.
+    The single seam between `run_command` and `command_policy`. Both callers go
+    through here so they cannot disagree: the agent loop asks *before* showing
+    the confirmation prompt, so the user is never offered an Allow button for
+    something that will not run, and `run_command` asks again as defense in
+    depth in case the tool is ever invoked outside the loop.
+
+    `_check_path` goes in as the path checker, which is what finally subjects
+    `run_command` to `allowed_roots` - see the caveats on `_check_argument_paths`.
+    Pure, so tests never spawn PowerShell.
     """
-    for pattern, reason in DESTRUCTIVE_PATTERNS:
-        if pattern.search(command):
-            return (
-                f"Blocked: this command {reason}. It matches a destructive pattern and "
-                "will not be run; do not retry it or variations of it."
-            )
-    return None
+    return command_policy.evaluate(
+        command,
+        cwd=Path.home(),
+        path_checker=_check_path,
+    )
+
+
+def check_command(command: str) -> str | None:
+    """The refusal reason for `command`, or None if it may run."""
+    decision = evaluate_command(command)
+    return None if decision.allowed else decision.reason
 
 
 def _cap(text: str) -> str:
@@ -512,11 +466,43 @@ async def execute(name: str, args: dict) -> str:
 
 _pending: dict[str, dict] = {}
 
+# Tools approved for a whole conversation, keyed by session id. Deliberately
+# in-process and never persisted: a standing grant is a statement about the
+# conversation you are having right now, and one that survived a restart would
+# be a permission nobody remembers giving.
+_session_grants: dict[str, set[str]] = {}
 
-def create_confirmation() -> str:
+
+def create_confirmation(name: str, session_id: str | None = None) -> str:
     confirm_id = uuid.uuid4().hex
-    _pending[confirm_id] = {"event": asyncio.Event(), "approved": False}
+    _pending[confirm_id] = {
+        "event": asyncio.Event(),
+        "approved": False,
+        "name": name,
+        "session_id": session_id,
+    }
     return confirm_id
+
+
+def session_approvable(name: str) -> bool:
+    """Whether `name` may be approved for a whole conversation in one click.
+
+    The read-only web tools only. `run_command`, `write_file` and `open_path` do
+    something different every time they are called, so a standing grant for them
+    would be a blank cheque - and the entire value of the gate is that the user
+    sees *this* command before it runs.
+    """
+    return name in config.cfg()["tools"]["session_approvable"]
+
+
+def is_granted(session_id: str | None, name: str) -> bool:
+    if session_id is None:
+        return False
+    return name in _session_grants.get(session_id, set())
+
+
+def revoke_session(session_id: str) -> None:
+    _session_grants.pop(session_id, None)
 
 
 async def wait_confirmation(confirm_id: str) -> bool:
@@ -533,6 +519,8 @@ async def wait_confirmation(confirm_id: str) -> bool:
 class ConfirmRequest(BaseModel):
     confirm_id: str
     approved: bool
+    # "once" for this call only, "session" for the rest of this conversation.
+    scope: str = "once"
 
 
 @router.post("/api/tools/confirm")
@@ -541,5 +529,10 @@ def confirm(req: ConfirmRequest):
     if entry is None:
         return {"ok": False, "detail": "unknown or expired confirmation"}
     entry["approved"] = req.approved
+    # A scope the server does not offer for this tool is ignored, not honored.
+    # The frontend decides which buttons to draw; it does not get to decide what
+    # a grant means, or this endpoint would be the way around the gate.
+    if req.approved and req.scope == "session" and entry["session_id"] and session_approvable(entry["name"]):
+        _session_grants.setdefault(entry["session_id"], set()).add(entry["name"])
     entry["event"].set()
     return {"ok": True}

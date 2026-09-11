@@ -62,11 +62,15 @@ why the budget sits well below `num_ctx`.
 | Key | Default | Notes |
 |---|---|---|
 | `enabled` | `true` | Off means plain chat with no tool definitions sent. |
-| `allowed_roots` | `[<your home dir>]` | Filesystem sandbox for path-taking tools. **Does not constrain `run_command`** — see [SECURITY.md](SECURITY.md). |
+| `allowed_roots` | `[<your home dir>]` | Filesystem sandbox for path-taking tools. Also checked against literal path arguments to `run_command`, best-effort — see [SECURITY.md](SECURITY.md). |
 | `confirm_required` | `["write_file", "open_path", "run_command", "web_search", "fetch_url"]` | Tools that block for explicit approval. The web tools are included because they send conversation-derived text off the machine. Removing an entry makes that tool run unattended; think carefully before shortening this list. |
+| `session_approvable` | `["web_search", "fetch_url"]` | Tools that can be approved for a whole conversation in one click, instead of once per call. The confirmation card offers "Allow for this chat" only for these, and the server ignores a session scope for anything else. Grants live in memory and die with the process. |
 | `max_iterations` | `6` | Tool calls per reply before the loop stops. Guards against a small model looping on a failing call. |
 | `command_timeout_sec` | `30` | Kill threshold for `run_command`. |
 | `confirm_timeout_sec` | `120` | How long a confirmation prompt waits before being treated as a denial. |
+| `command_policy` | `"allowlist"` | How `run_command` is guarded. `"allowlist"` runs only the names below; `"denylist_only"` restores the old behavior, where anything not matching a destructive pattern runs. The destructive patterns apply under both. See [ADR-0009](adr/0009-allowlist-over-denylist-for-the-shell.md). |
+| `cmdlet_allowlist` | 28 read-only cmdlets | PowerShell cmdlets `run_command` may start. Aliases resolve first, so `Get-ChildItem` covers `ls`, `dir`, and `gci`. Every default entry reads or formats; none write, delete, start a process, or open a socket. |
+| `command_allowlist` | `[]` | External programs `run_command` may start. Empty on purpose — adding an interpreter (`python`, `node`, `pwsh`) allows arbitrary code, which is the one thing the allowlist exists to prevent. |
 
 ## `routing`
 

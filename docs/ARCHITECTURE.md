@@ -232,18 +232,23 @@ sequenceDiagram
     participant M as Model
     participant L as agent_loop
     participant UI as Frontend
+    participant P as command_policy
     participant T as tools.execute
 
     M-->>L: tool_call(write_file, {...})
     L-->>UI: {"t":"tool_start"}
-    opt run_command matches DESTRUCTIVE_PATTERNS
-        L-->>UI: {"t":"tool_end","status":"error"}
-        L->>M: "Blocked: ... do not retry"
+    opt name == run_command
+        L->>P: evaluate(command)
+        P-->>L: Decision(allowed, commands, cwd)
+        break not allowed
+            L-->>UI: {"t":"tool_end","status":"error"}
+            L->>M: "Blocked: ... do not retry"
+        end
     end
     alt name in confirm_required
         L->>L: create_confirmation() → asyncio.Event
-        L-->>UI: {"t":"confirm", confirm_id}
-        UI-->>UI: render full args + Allow / Deny
+        L-->>UI: {"t":"confirm", confirm_id, policy}
+        UI-->>UI: render full args + what it resolved to + Allow / Deny
         UI->>L: POST /api/tools/confirm
         L->>L: event.set()
     end
@@ -262,12 +267,26 @@ the loop genuinely suspends mid-stream while the buttons sit in the chat. A
 denial is fed back to the model as a tool message that explicitly instructs it
 not to retry — without that, small models loop on the refused call.
 
-`run_command` gets one extra step before the gate: `tools.check_command` matches
-the command against `DESTRUCTIVE_PATTERNS` and, on a hit, short-circuits with an
-error event instead of a prompt. The check runs *before* `create_confirmation()`
-on purpose — the user should never see an Allow button for a command that will
-be refused anyway. See [SECURITY.md](SECURITY.md) for what the denylist does and
-does not claim.
+`run_command` gets one extra step before the gate. `tools.evaluate_command` —
+the single seam onto `backend/command_policy.py` — returns a `Decision`, and a
+refusal short-circuits with an error event instead of a prompt. That ordering is
+deliberate: the user should never see an Allow button for a command that will be
+refused anyway.
+
+The policy is **default-deny** and pure. It spawns nothing, reads the two
+allowlists from config, and touches the filesystem only through an injected path
+checker (`tools._check_path`, which is what subjects `run_command` to
+`allowed_roots`), so the whole thing is testable in CI on a machine with no
+PowerShell. It does not parse PowerShell; it finds the token in command position
+of each segment and refuses whatever it cannot resolve statically, so it fails
+toward a false refusal rather than a silent bypass.
+
+An allowed `Decision` rides along on the `confirm` event as `policy`, and the
+card renders it — the cmdlet name, or the executable and the path that will
+start. Because the card reads the same object that made the decision, what it
+claims and what was decided cannot drift apart. See
+[ADR-0009](adr/0009-allowlist-over-denylist-for-the-shell.md) for the reasoning
+and [SECURITY.md](SECURITY.md) for what the policy does and does not claim.
 
 ### The bare-JSON workaround
 

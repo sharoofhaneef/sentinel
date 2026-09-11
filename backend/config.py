@@ -57,9 +57,59 @@ DEFAULTS = {
         # model searching DuckDuckGo unprompted on an ordinary personal
         # question. Remove them here if you prefer convenience over that.
         "confirm_required": ["write_file", "open_path", "run_command", "web_search", "fetch_url"],
+        # Tools that can be approved for a whole conversation in one click,
+        # instead of once per call. Only the read-only web tools: the other
+        # gated tools do something different on every call, so a standing grant
+        # would be approving a command nobody has seen yet.
+        "session_approvable": ["web_search", "fetch_url"],
         "max_iterations": 6,
         "command_timeout_sec": 30,
         "confirm_timeout_sec": 120,
+        # "allowlist" (only the names below may start) or "denylist_only" (the
+        # old behavior: anything not matching a destructive pattern runs). Named
+        # rather than a bool, because "command_policy: false" would describe one
+        # of the two designs as the absence of the other. See ADR-0009.
+        "command_policy": "allowlist",
+        # PowerShell for looking at things. Every entry here is a cmdlet that
+        # reads or formats; nothing that writes, deletes, starts a process, or
+        # opens a socket. Aliases resolve to these names before the check, so
+        # listing Get-ChildItem covers ls, dir, and gci.
+        "cmdlet_allowlist": [
+            "Get-ChildItem",
+            "Get-Content",
+            "Get-Item",
+            "Get-ItemProperty",
+            "Get-Location",
+            "Get-Date",
+            "Get-Process",
+            "Get-Service",
+            "Get-Command",
+            "Get-Help",
+            "Get-Member",
+            "Get-ComputerInfo",
+            "Get-Volume",
+            "Get-PSDrive",
+            "Test-Path",
+            "Select-Object",
+            "Where-Object",
+            "Sort-Object",
+            "Group-Object",
+            "Measure-Object",
+            "Select-String",
+            "Compare-Object",
+            "Out-String",
+            "Format-Table",
+            "Format-List",
+            "Write-Output",
+            "ConvertTo-Json",
+            "ConvertFrom-Json",
+        ],
+        # External programs, and empty on purpose: out of the box `run_command`
+        # cannot start one. Shipping a convenient `git`/`python` here would
+        # quietly contradict the sentence the whole policy rests on - that
+        # allowlisting an interpreter is allowlisting arbitrary code. Widening
+        # it is a decision the user should make knowingly.
+        "command_allowlist": [],
     },
     # `gain` is a playback boost applied through a soft limiter (see tts.py), not a
     # plain multiply - piper's output already peaks at full scale, so raising it any

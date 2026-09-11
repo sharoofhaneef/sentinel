@@ -114,7 +114,7 @@ function summarizeArgs(args) {
   return s.length > 80 ? s.slice(0, 80) + "…" : s;
 }
 
-function addToolCard(name, args) {
+function addToolCard(name, args, parent) {
   showEmptyState(false);
   const card = document.createElement("div");
   card.className = "tool-card";
@@ -132,12 +132,118 @@ function addToolCard(name, args) {
   head.appendChild(status);
   card.appendChild(head);
 
-  messagesEl.appendChild(card);
+  (parent || messagesEl).appendChild(card);
   scrollToBottom();
   return card;
 }
 
-function showConfirmButtons(card, confirmId, args) {
+// --------------------------------------------------------------- activity ---
+
+// A personal assistant showing `web_search(current weather)` and twenty lines of
+// scraped links is showing its homework, not answering. The tool cards still
+// exist - they are the audit trail, and the confirmation gate is rendered on one
+// of them - but during a turn they collapse to a single animated line, and
+// afterwards to one muted summary the user can open when something looks wrong.
+
+const PHASES = {
+  web_search: "Searching the web",
+  read_file: "Reading a file",
+  list_dir: "Looking through your files",
+  search_files: "Searching your files",
+  run_command: "Running a command",
+  write_file: "Writing a file",
+  open_path: "Opening it",
+  remember: "Saving that to memory",
+  set_reminder: "Setting a reminder",
+  list_reminders: "Checking your reminders",
+  cancel_reminder: "Cancelling that reminder",
+};
+
+function phaseFor(name, args) {
+  // The host is the informative half of a fetch - "Reading bbc.co.uk" tells you
+  // where the answer is about to come from, which a bare verb does not.
+  if (name === "fetch_url") {
+    try {
+      return "Reading " + new URL(args.url).hostname.replace(/^www\./, "");
+    } catch {
+      return "Reading the page";
+    }
+  }
+  return PHASES[name] || "Working";
+}
+
+function createAgentRun() {
+  showEmptyState(false);
+  const el = document.createElement("div");
+  el.className = "agent-run";
+
+  const activity = document.createElement("div");
+  activity.className = "agent-activity";
+  const reactor = createReactor(16);
+  reactor.classList.add("working");
+  const phaseEl = document.createElement("span");
+  phaseEl.className = "activity-phase";
+  activity.append(reactor, phaseEl);
+
+  const toggle = document.createElement("button");
+  toggle.className = "trace-toggle";
+  toggle.hidden = true;
+  toggle.addEventListener("click", () => el.classList.toggle("open"));
+
+  const trace = document.createElement("div");
+  trace.className = "tool-trace";
+
+  el.append(activity, toggle, trace);
+  messagesEl.appendChild(el);
+
+  return {
+    el,
+    trace,
+    steps: [],
+    setPhase(text) {
+      phaseEl.textContent = text + "…";
+    },
+    // The gate is the one moment the trace must be visible: the user is being
+    // asked to approve something, and approving what you cannot see is the
+    // failure the confirmation card exists to prevent.
+    open() {
+      el.classList.add("open");
+    },
+    close() {
+      el.classList.remove("open");
+    },
+    finish() {
+      activity.remove();
+      if (!this.steps.length) {
+        el.remove();
+        return;
+      }
+      const n = this.steps.length;
+      toggle.hidden = false;
+      toggle.textContent = `${n} step${n === 1 ? "" : "s"} · ${[...new Set(this.steps)].join(", ")}`;
+    },
+  };
+}
+
+function showPolicy(card, policy) {
+  // What the policy resolved the command string to, read straight off the
+  // decision that allowed it. Reading a shell string is how obfuscation wins;
+  // reading "this starts git.exe, from this path" is a much smaller judgement,
+  // and it is the one the user is actually being asked to make.
+  const lines = (policy.commands || []).map((c) =>
+    c.kind === "cmdlet" ? `${c.name} (PowerShell cmdlet)` : `${c.name} -> ${c.path}`
+  );
+  if (policy.cwd) lines.push(`working directory: ${policy.cwd}`);
+  for (const note of policy.notes || []) lines.push(`! ${note}`);
+  if (!lines.length) return;
+
+  const block = document.createElement("div");
+  block.className = "tool-policy";
+  block.textContent = `Starts:\n${lines.join("\n")}`;
+  card.appendChild(block);
+}
+
+function showConfirmButtons(card, confirmId, args, policy, scopeable, onDecided) {
   // The card label truncates args at 80 chars, which is exactly how a long or
   // obfuscated command gets approved unread - so the confirmation shows the
   // full arguments in a scrollable monospace block. textContent keeps it inert.
@@ -151,23 +257,34 @@ function showConfirmButtons(card, confirmId, args) {
         : keys.map((k) => `${k}: ${args[k]}`).join("\n");
     card.appendChild(block);
   }
+  if (policy) showPolicy(card, policy);
 
   const row = document.createElement("div");
   row.className = "tool-confirm";
   const note = document.createElement("span");
   note.textContent = "Allow this?";
   row.appendChild(note);
-  for (const [label, approved] of [["Deny", false], ["Allow", true]]) {
+
+  // "For this chat" is only offered where the server will honour it - the
+  // read-only web tools. Anything that acts on the machine stays per-call,
+  // because a standing grant there approves a command nobody has seen yet.
+  const choices = scopeable
+    ? [["Deny", false, "once"], ["Allow once", true, "once"], ["Allow for this chat", true, "session"]]
+    : [["Deny", false, "once"], ["Allow", true, "once"]];
+
+  for (const [label, approved, scope] of choices) {
     const btn = document.createElement("button");
     btn.textContent = label;
     btn.className = approved ? "confirm-allow" : "confirm-deny";
+    if (scope === "session") btn.classList.add("confirm-session");
     btn.addEventListener("click", async () => {
       row.querySelectorAll("button").forEach((b) => (b.disabled = true));
       await fetch("/api/tools/confirm", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirm_id: confirmId, approved }),
+        body: JSON.stringify({ confirm_id: confirmId, approved, scope }),
       });
+      if (onDecided) onDecided();
     });
     row.appendChild(btn);
   }
@@ -181,6 +298,7 @@ function setToolStatus(card, status, result) {
   statusEl.className = `tool-status ${status}`;
   card.querySelector(".tool-confirm")?.remove();
   card.querySelector(".tool-args")?.remove();
+  card.querySelector(".tool-policy")?.remove();
   if (result) {
     const box = document.createElement("div");
     box.className = "tool-result";
@@ -224,8 +342,23 @@ async function send() {
   assistantEl.classList.add("pending");
 
   const toolCards = {};
+  let run = null;    // the activity block for this turn, created on first tool use
   let full = "";     // all visible text, cumulative - what the voice splitter eats
   let segText = "";  // text in the current bubble (a tool card ends a bubble)
+
+  const ensureRun = () => {
+    if (!run) {
+      finalizeBubble();
+      run = createAgentRun();
+    }
+    return run;
+  };
+
+  const endRun = () => {
+    setWorking(false);
+    if (run) run.finish();
+    run = null;
+  };
 
   const finalizeBubble = () => {
     if (!assistantEl) return;
@@ -240,6 +373,7 @@ async function send() {
       addRouteBadge(ev.tier, ev.model, assistantEl);
     } else if (ev.t === "text") {
       if (!assistantEl) {
+        if (run) run.setPhase("Composing the answer");
         assistantEl = addBubble("assistant", "");
         assistantEl.classList.add("pending");
         segText = "";
@@ -248,11 +382,27 @@ async function send() {
       full += ev.d;
       assistantEl.textContent = segText;
     } else if (ev.t === "tool_start") {
-      finalizeBubble();
-      toolCards[ev.id] = addToolCard(ev.name, ev.args);
+      const r = ensureRun();
+      setWorking(true);
+      r.steps.push(ev.name);
+      r.setPhase(phaseFor(ev.name, ev.args));
+      toolCards[ev.id] = addToolCard(ev.name, ev.args, r.trace);
     } else if (ev.t === "confirm") {
       const card = toolCards[ev.id];
-      if (card) showConfirmButtons(card, ev.confirm_id, ev.args);
+      if (card) {
+        // Waiting on a person is not the agent working, and the trace has to be
+        // open or the user would be approving something they cannot see.
+        if (run) {
+          run.setPhase("Waiting for you");
+          run.open();
+        }
+        showConfirmButtons(card, ev.confirm_id, ev.args, ev.policy, ev.scopeable, () => {
+          if (run) {
+            run.close();
+            run.setPhase("Working");
+          }
+        });
+      }
     } else if (ev.t === "tool_end") {
       const card = toolCards[ev.id];
       if (card) setToolStatus(card, ev.status, ev.result);
@@ -298,10 +448,12 @@ async function send() {
     if (buf.trim()) handleEvent(JSON.parse(buf));
 
     splitter.flushRemainder(full);
+    endRun();
     finalizeBubble();
     history.push({ role: "assistant", content: full });
     await persistSession();
   } catch (err) {
+    endRun();
     if (!assistantEl) assistantEl = addBubble("assistant", "");
     assistantEl.classList.remove("pending");
     assistantEl.textContent = `Something went wrong: ${err.message}`;

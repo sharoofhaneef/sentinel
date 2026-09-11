@@ -40,7 +40,13 @@ def _parse_text_tool_call(text: str) -> dict | None:
     return {"function": {"name": name, "arguments": args}}
 
 
-async def run(model: str, messages: list[dict], options: dict | None = None, with_tools: bool = True):
+async def run(
+    model: str,
+    messages: list[dict],
+    options: dict | None = None,
+    with_tools: bool = True,
+    session_id: str | None = None,
+):
     """Drive the model with tools, yielding NDJSON-able events:
     {"t":"text","d":...} {"t":"tool_start",...} {"t":"confirm",...} {"t":"tool_end",...}
 
@@ -122,24 +128,32 @@ async def run(model: str, messages: list[dict], options: dict | None = None, wit
                 call_id = uuid.uuid4().hex[:8]
                 yield {"t": "tool_start", "id": call_id, "name": name, "args": args}
 
-                # Destructive commands are refused before the confirmation prompt -
-                # otherwise the user would see an Allow button for something that
-                # can never run (execute() only fires after approval).
+                # Refused commands never reach the confirmation prompt - otherwise
+                # the user would see an Allow button for something that can never
+                # run (execute() only fires after approval). The decision is kept
+                # so the card can show what the command actually resolved to.
+                policy = None
                 if name == "run_command":
-                    reason = tools.check_command(str(args.get("command", "")))
-                    if reason:
+                    decision = tools.evaluate_command(str(args.get("command", "")))
+                    if not decision.allowed:
+                        reason = decision.reason or "Blocked."
                         yield {"t": "tool_end", "id": call_id, "status": "error", "result": reason}
                         msgs.append({"role": "tool", "tool_name": name, "content": reason})
                         continue
+                    policy = decision.to_event()
 
-                if name in tconf["confirm_required"]:
-                    confirm_id = tools.create_confirmation()
+                # A standing grant for this conversation skips the prompt. Only the
+                # read-only web tools can hold one - see tools.session_approvable.
+                if name in tconf["confirm_required"] and not tools.is_granted(session_id, name):
+                    confirm_id = tools.create_confirmation(name, session_id)
                     yield {
                         "t": "confirm",
                         "id": call_id,
                         "confirm_id": confirm_id,
                         "name": name,
                         "args": args,
+                        "policy": policy,
+                        "scopeable": tools.session_approvable(name),
                     }
                     approved = await tools.wait_confirmation(confirm_id)
                     if not approved:

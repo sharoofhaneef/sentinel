@@ -90,7 +90,9 @@ async def chat(req: ChatRequest):
             yield json.dumps({"t": "route", "model": model, "tier": tier}) + "\n"
         streamed_text = False
         try:
-            async for event in agent_loop.run(model, messages, options, with_tools=(tier == "big")):
+            async for event in agent_loop.run(
+                model, messages, options, with_tools=(tier == "big"), session_id=req.session_id
+            ):
                 streamed_text = streamed_text or event.get("t") == "text"
                 yield json.dumps(event) + "\n"
         except Exception:
@@ -104,7 +106,9 @@ async def chat(req: ChatRequest):
                 raise
             fallback = config.cfg()["models"]["chat_default"]
             yield json.dumps({"t": "route", "model": fallback, "tier": "big"}) + "\n"
-            async for event in agent_loop.run(fallback, messages, options, with_tools=True):
+            async for event in agent_loop.run(
+                fallback, messages, options, with_tools=True, session_id=req.session_id
+            ):
                 yield json.dumps(event) + "\n"
 
     return StreamingResponse(

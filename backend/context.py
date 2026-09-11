@@ -55,7 +55,18 @@ async def assemble(session_id: str | None, client_messages: list[dict]) -> tuple
         parts.append(
             "You have tools to read files, search the user's computer, search the web, save memories, "
             "write files, open things, and run commands on their Windows machine. Use them whenever they "
-            "help instead of guessing; actions that change anything will ask the user to confirm first."
+            "help instead of guessing.\n"
+            # Without this the model asks "shall I search?" in prose *and* then trips
+            # the confirmation card, so the user answers the same question twice.
+            "- Never ask for permission in your reply. Just call the tool. Anything that needs approval "
+            "shows the user an Allow/Deny prompt on its own.\n"
+            # It used to answer "what is the weather" by opening a weather website,
+            # which is a link, not an answer.
+            "- Answer the question yourself. After a web search, fetch the most promising result and "
+            "reply with the actual answer. Do not hand back a list of links, and do not open a page and "
+            "tell the user to read it - open_path is only for when they asked you to open something.\n"
+            "- Put what you already know into the query. Search for the weather in the city you know "
+            "they are in, not for the bare topic."
         )
     profile = memory_store.profile_contents()
     if profile:

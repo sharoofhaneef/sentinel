@@ -28,11 +28,55 @@
   },
   "tools": {
     "enabled": true,
-    "allowed_roots": ["C:\\Users\\YOUR_USERNAME"],
-    "confirm_required": ["write_file", "open_path", "run_command", "web_search", "fetch_url"],
+    "allowed_roots": [
+      "C:\\Users\\YOUR_USERNAME"
+    ],
+    "confirm_required": [
+      "write_file",
+      "open_path",
+      "run_command",
+      "web_search",
+      "fetch_url"
+    ],
+    "session_approvable": [
+      "web_search",
+      "fetch_url"
+    ],
     "max_iterations": 6,
     "command_timeout_sec": 30,
-    "confirm_timeout_sec": 120
+    "confirm_timeout_sec": 120,
+    "command_policy": "allowlist",
+    "cmdlet_allowlist": [
+      "Get-ChildItem",
+      "Get-Content",
+      "Get-Item",
+      "Get-ItemProperty",
+      "Get-Location",
+      "Get-Date",
+      "Get-Process",
+      "Get-Service",
+      "Get-Command",
+      "Get-Help",
+      "Get-Member",
+      "Get-ComputerInfo",
+      "Get-Volume",
+      "Get-PSDrive",
+      "Test-Path",
+      "Select-Object",
+      "Where-Object",
+      "Sort-Object",
+      "Group-Object",
+      "Measure-Object",
+      "Select-String",
+      "Compare-Object",
+      "Out-String",
+      "Format-Table",
+      "Format-List",
+      "Write-Output",
+      "ConvertTo-Json",
+      "ConvertFrom-Json"
+    ],
+    "command_allowlist": []
   },
   "tts": {
     "gain": 1.6

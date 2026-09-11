@@ -19,6 +19,26 @@ function setListening(on) {
   orbEl.classList.toggle("listening", on);
 }
 
+// Thinking is a third state, and a distinct one: the agent is working but has
+// nothing to say yet. chat.js drives it from the tool events.
+function setWorking(on) {
+  orbEl.classList.toggle("working", on);
+}
+
+// The reactor is built in three places - the wordmark, the empty state, and one
+// per activity line in the transcript - so the markup lives here instead of
+// being repeated in index.html and chat.js. Static markup, no interpolation.
+function createReactor(size) {
+  const el = document.createElement("span");
+  el.className = "reactor";
+  if (size) el.style.setProperty("--reactor-size", size + "px");
+  el.innerHTML =
+    '<span class="reactor-ring reactor-outer"></span>' +
+    '<span class="reactor-ring reactor-inner"></span>' +
+    '<span class="reactor-core"></span>';
+  return el;
+}
+
 let ttsQueue = Promise.resolve();
 
 function speakSentence(text) {

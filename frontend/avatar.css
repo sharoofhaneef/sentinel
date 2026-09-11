@@ -1,62 +1,148 @@
-/* The orb in the wordmark.
+/* The reactor: Sentinel's face.
  *
- * This replaces a 110px cartoon face that sat at the top of the old sidebar. It
- * conveys the same one thing the face actually conveyed - whether the agent is
- * speaking - in a twentieth of the space, and it survives the sidebar becoming
- * a drawer.
+ * This replaced a plain gradient orb, which conveyed exactly one thing - am I
+ * speaking - because that was all it ever had to say. Once the agent started
+ * showing its work as a single quiet status line instead of a wall of tool
+ * cards, the avatar became the thing carrying "I am doing something", and a
+ * ball that pulses cannot distinguish thinking from talking.
+ *
+ * Two counter-rotating arcs around a core. Rate and colour carry the state:
+ * idle drifts, working accelerates and tightens, speaking blooms, listening
+ * turns green. All four are legible at 20px in the wordmark and at 64px in the
+ * empty state, which is why the geometry is expressed in percentages of
+ * --reactor-size rather than fixed pixels.
+ *
+ * Pure CSS by necessity - the project has no build step and vendors no
+ * animation library.
  */
 
-#orb {
+.reactor {
+  --reactor-size: 20px;
+  /* Ring thickness tracks the diameter, with a floor so the 20px instance in
+     the header does not thin out to an invisible hairline. */
+  --band: max(1.4px, calc(var(--reactor-size) * 0.06));
   position: relative;
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: var(--reactor-size);
+  height: var(--reactor-size);
   flex-shrink: 0;
 }
 
-.orb-core {
-  width: 12px;
-  height: 12px;
+.reactor-ring {
+  position: absolute;
+  border-radius: 50%;
+  /* Punch the centre out so the conic gradient underneath reads as an arc
+     travelling around a track, rather than as a filled pie slice. */
+  -webkit-mask: radial-gradient(farthest-side, #0000 calc(100% - var(--band)), #000 0);
+  mask: radial-gradient(farthest-side, #0000 calc(100% - var(--band)), #000 0);
+}
+
+/* Two opposed arcs, so the rotation is visible even when the ring is only a
+   few pixels across and a single arc would read as a flicker. */
+.reactor-outer {
+  inset: 0;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 6%,
+    var(--accent) 18% 32%,
+    transparent 44% 56%,
+    var(--accent) 68% 82%,
+    transparent 94% 100%
+  );
+  opacity: 0.5;
+  animation: reactor-spin 9s linear infinite;
+}
+
+.reactor-inner {
+  inset: 26%;
+  background: conic-gradient(
+    from 200deg,
+    transparent 0 10%,
+    var(--accent) 26% 62%,
+    transparent 78% 100%
+  );
+  opacity: 0.75;
+  animation: reactor-spin 6s linear infinite reverse;
+}
+
+.reactor-core {
+  width: 40%;
+  height: 40%;
   border-radius: 50%;
   background: radial-gradient(circle at 34% 30%, #a8c6ff, var(--accent) 60%, #2f5bb5);
   transition: box-shadow 0.25s ease, transform 0.25s ease;
 }
 
-/* Idle: a slow breath, so the window never looks frozen. */
-#orb:not(.talking) .orb-core {
-  animation: orb-breathe 4.5s ease-in-out infinite;
+@keyframes reactor-spin {
+  to { transform: rotate(360deg); }
 }
 
-@keyframes orb-breathe {
+/* Idle: a slow breath, so the window never looks frozen. */
+.reactor:not(.working):not(.talking) .reactor-core {
+  animation: reactor-breathe 4.5s ease-in-out infinite;
+}
+
+@keyframes reactor-breathe {
   50% { transform: scale(0.88); opacity: 0.75; }
+}
+
+/* Working: the rings speed up and brighten. This is the state the status line
+   leans on, so it has to read as purposeful from across the room - the whole
+   point of hiding the tool cards is that this replaces them. */
+.reactor.working .reactor-outer { animation-duration: 1.9s; opacity: 0.85; }
+.reactor.working .reactor-inner { animation-duration: 1.15s; opacity: 1; }
+
+.reactor.working .reactor-core {
+  box-shadow: 0 0 calc(var(--reactor-size) * 0.5) rgba(106, 155, 255, 0.55);
 }
 
 /* Speaking: a ring pushes outward for the duration of playback. Audio is played
    server-side through PortAudio, so there is no waveform in the page to drive
    this - it is a synthetic cue timed to the request, nothing more. */
-#orb.talking .orb-core {
-  transform: scale(1.1);
-  box-shadow: 0 0 12px rgba(106, 155, 255, 0.75);
+.reactor.talking .reactor-core {
+  transform: scale(1.12);
+  box-shadow: 0 0 calc(var(--reactor-size) * 0.6) rgba(106, 155, 255, 0.75);
 }
 
-#orb.talking::after {
+.reactor.talking::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: 50%;
   border: 1.5px solid var(--accent);
-  animation: orb-ring 1.1s ease-out infinite;
+  animation: reactor-pulse 1.1s ease-out infinite;
 }
 
-@keyframes orb-ring {
+@keyframes reactor-pulse {
   from { transform: scale(0.6); opacity: 0.8; }
-  to   { transform: scale(1.35); opacity: 0; }
+  to   { transform: scale(1.4); opacity: 0; }
 }
 
 /* The wake word listener is a different state from speaking: it means the
    microphone is open and waiting on you, so it reads as green, not blue. */
-#orb.listening .orb-core {
+.reactor.listening .reactor-core {
   background: radial-gradient(circle at 34% 30%, #9df0c4, var(--ok) 60%, #1f7a52);
-  box-shadow: 0 0 12px rgba(78, 201, 140, 0.7);
+  box-shadow: 0 0 calc(var(--reactor-size) * 0.6) rgba(78, 201, 140, 0.7);
+}
+
+.reactor.listening .reactor-outer,
+.reactor.listening .reactor-inner {
+  background: conic-gradient(from 0deg, transparent 0 12%, var(--ok) 28% 60%, transparent 76% 100%);
+}
+
+/* Spinning rings are exactly the kind of motion that triggers vestibular
+   symptoms. The states still have to be distinguishable, so colour and glow
+   stay and only the rotation stops. */
+@media (prefers-reduced-motion: reduce) {
+  .reactor-outer,
+  .reactor-inner,
+  .reactor .reactor-core,
+  .reactor.talking::after {
+    animation: none !important;
+  }
+  .reactor.working .reactor-outer,
+  .reactor.working .reactor-inner {
+    opacity: 1;
+  }
 }
