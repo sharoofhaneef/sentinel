@@ -27,6 +27,7 @@ backend/bin/
 # --- Local AI-assistant workflow files (agent defs, specs) ------------------
 # Personal build tooling, not part of the deliverable. CLAUDE.md stays tracked.
 .claude/
+.codex/
 
 # --- Editors / OS -----------------------------------------------------------
 .vscode/
